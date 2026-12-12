@@ -17,7 +17,7 @@ const storeFile = process.env.STORE_FILE
 let cache = null;
 let writeQueue = Promise.resolve();
 
-const emptyState = () => ({ users: [], memories: [] });
+const emptyState = () => ({ users: [], memories: [], categories: [], tags: [] });
 
 async function load() {
   if (cache) return cache;
@@ -31,6 +31,8 @@ async function load() {
 
   cache.users ??= [];
   cache.memories ??= [];
+  cache.categories ??= [];
+  cache.tags ??= [];
   return cache;
 }
 
@@ -113,6 +115,121 @@ export const db = {
 
   countMemoriesByUser(userId) {
     return read((state) => state.memories.filter((memory) => memory.userId === userId).length);
+  },
+
+  /** Flip the favorite flag on a memory the user owns. Null means "not found or not yours". */
+  setMemoryFavorite(id, userId, isFavorite) {
+    return mutate((state) => {
+      const memory = state.memories.find((item) => item.id === id && item.userId === userId);
+      if (!memory) return null;
+      memory.isFavorite = isFavorite;
+      memory.updatedAt = new Date().toISOString();
+      return memory;
+    });
+  },
+
+  listCategoriesByUser(userId) {
+    return read((state) =>
+      state.categories
+        .filter((category) => category.userId === userId)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    );
+  },
+
+  findCategoryByName(userId, name) {
+    const needle = name.toLowerCase();
+    return read(
+      (state) =>
+        state.categories.find(
+          (category) => category.userId === userId && category.name.toLowerCase() === needle,
+        ) ?? null,
+    );
+  },
+
+  createCategory(category) {
+    return mutate((state) => {
+      state.categories.push(category);
+      return category;
+    });
+  },
+
+  updateCategoryForUser(id, userId, patch) {
+    return mutate((state) => {
+      const category = state.categories.find(
+        (item) => item.id === id && item.userId === userId,
+      );
+      if (!category) return null;
+      Object.assign(category, patch);
+      return category;
+    });
+  },
+
+  /** Delete a category and detach it from the user's memories in one write. */
+  deleteCategoryForUser(id, userId) {
+    return mutate((state) => {
+      const index = state.categories.findIndex(
+        (item) => item.id === id && item.userId === userId,
+      );
+      if (index === -1) return false;
+
+      state.categories.splice(index, 1);
+      for (const memory of state.memories) {
+        if (memory.userId === userId && memory.categoryId === id) {
+          memory.categoryId = null;
+        }
+      }
+      return true;
+    });
+  },
+
+  listTagsByUser(userId) {
+    return read((state) =>
+      state.tags
+        .filter((tag) => tag.userId === userId)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    );
+  },
+
+  findTagByName(userId, name) {
+    const needle = name.toLowerCase();
+    return read(
+      (state) =>
+        state.tags.find(
+          (tag) => tag.userId === userId && tag.name.toLowerCase() === needle,
+        ) ?? null,
+    );
+  },
+
+  createTag(tag) {
+    return mutate((state) => {
+      state.tags.push(tag);
+      return tag;
+    });
+  },
+
+  updateTagForUser(id, userId, patch) {
+    return mutate((state) => {
+      const tag = state.tags.find((item) => item.id === id && item.userId === userId);
+      if (!tag) return null;
+      Object.assign(tag, patch);
+      return tag;
+    });
+  },
+
+  /** Delete a tag and strip it from every memory that references it. */
+  deleteTagForUser(id, userId) {
+    return mutate((state) => {
+      const index = state.tags.findIndex((item) => item.id === id && item.userId === userId);
+      if (index === -1) return false;
+
+      state.tags.splice(index, 1);
+      for (const memory of state.memories) {
+        if (memory.userId === userId && Array.isArray(memory.tagIds)) {
+          memory.tagIds = memory.tagIds.filter((tagId) => tagId !== id);
+        }
+      }
+      return true;
+    });
   },
 };
 

@@ -36,3 +36,10 @@ export const namedResourceSchema = z
       .optional(),
   })
   .strict();
+
+/** PATCH /api/categories/:id and PATCH /api/tags/:id */
+export const updateNamedResourceSchema = namedResourceSchema
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Provide at least one field to update',
+  });
