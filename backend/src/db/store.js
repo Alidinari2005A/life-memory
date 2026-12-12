@@ -103,6 +103,28 @@ export const db = {
     });
   },
 
+  findMemoryById(id) {
+    return read((state) => state.memories.find((memory) => memory.id === id) ?? null);
+  },
+
+  updateMemory(id, patch) {
+    return mutate((state) => {
+      const memory = state.memories.find((item) => item.id === id);
+      if (!memory) return null;
+      Object.assign(memory, patch);
+      return memory;
+    });
+  },
+
+  deleteMemory(id) {
+    return mutate((state) => {
+      const index = state.memories.findIndex((memory) => memory.id === id);
+      if (index === -1) return false;
+      state.memories.splice(index, 1);
+      return true;
+    });
+  },
+
   listMemoriesByUser(userId) {
     return read((state) =>
       state.memories

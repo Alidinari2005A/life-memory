@@ -18,7 +18,11 @@ export const createMemorySchema = z
   .strict();
 
 /** PATCH /api/memories/:id */
-export const updateMemorySchema = createMemorySchema.partial();
+export const updateMemorySchema = createMemorySchema
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Provide at least one field to update',
+  });
 
 /** GET /api/memories pagination query */
 export const paginationSchema = z.object({
