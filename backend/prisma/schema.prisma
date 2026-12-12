@@ -1,0 +1,195 @@
+// LIFE MEMORY — database schema (LM-219, LM-220).
+//
+// Design goals:
+// - One PostgreSQL database, snake_case tables/columns (@@map / @map) while the
+//   client keeps camelCase fields.
+// - Every row that belongs to a person cascades from `users`, so deleting an
+//   account removes all of its data in one statement.
+// - Memories can be filtered by owner/date/category quickly (see @@index).
+// - Embeddings live in a 1:1 `memory_embeddings` row with a pgvector column.
+//   pgvector cannot be declared here, so `prisma/migrations/*_init` creates the
+//   extension, the vector column and its HNSW index.
+//
+// Runtime note: services still use the JSON store (backend/src/db/store.js)
+// until the data layer is swapped over; this schema is the source of truth for
+// the PostgreSQL migration.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MessageRole {
+  user
+  assistant
+  system
+
+  @@map("message_role")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(320)
+  passwordHash String   @map("password_hash")
+  displayName  String   @map("display_name") @db.VarChar(80)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  memories      Memory[]
+  categories    Category[]
+  tags          Tag[]
+  favorites     Favorite[]
+  conversations Conversation[]
+
+  @@map("users")
+}
+
+model Category {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String   @db.VarChar(80)
+  color     String?  @db.VarChar(7)
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  memories Memory[]
+
+  // One category name per user ("Travel" twice is a 409, matching the API).
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("categories")
+}
+
+model Tag {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String   @db.VarChar(80)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  memories MemoryTag[]
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("tags")
+}
+
+model Memory {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  title       String    @db.VarChar(150)
+  description String    @default("") @db.Text
+  date        DateTime? @map("memory_date")
+  location    String?   @db.VarChar(150)
+  categoryId  String?   @map("category_id") @db.Uuid
+  isFavorite  Boolean   @default(false) @map("is_favorite")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tags      MemoryTag[]
+  media     MediaFile[]
+  favorites Favorite[]
+  embedding MemoryEmbedding?
+
+  // Timeline queries sort by date inside one user's memories.
+  @@index([userId])
+  @@index([userId, date])
+  @@index([userId, isFavorite])
+  @@index([categoryId])
+  @@map("memories")
+}
+
+/// Explicit join table for the many-to-many memory <-> tag relation (LM-220).
+model MemoryTag {
+  memoryId String @map("memory_id") @db.Uuid
+  tagId    String @map("tag_id") @db.Uuid
+
+  memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([memoryId, tagId])
+  @@index([tagId])
+  @@map("memory_tag")
+}
+
+model MediaFile {
+  id          String   @id @default(uuid()) @db.Uuid
+  memoryId    String   @map("memory_id") @db.Uuid
+  fileName    String   @map("file_name")
+  storagePath String   @map("storage_path")
+  mimeType    String   @map("mime_type") @db.VarChar(100)
+  sizeBytes   Int      @map("size_bytes")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+
+  @@index([memoryId])
+  @@map("media_files")
+}
+
+model Favorite {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  memoryId  String   @map("memory_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+
+  // A user can favorite a given memory once.
+  @@unique([userId, memoryId])
+  @@index([memoryId])
+  @@map("favorites")
+}
+
+/// 1:1 embedding for semantic search / RAG (Epic 06/07).
+/// The column is created as `vector(1536)` by the migration; 1536 matches
+/// OpenAI text-embedding-3-small. Change it only with a new migration.
+model MemoryEmbedding {
+  id        String                       @id @default(uuid()) @db.Uuid
+  memoryId  String                       @unique @map("memory_id") @db.Uuid
+  embedding Unsupported("vector(1536)")?
+  model     String                       @default("text-embedding-3-small") @db.VarChar(100)
+  createdAt DateTime                     @default(now()) @map("created_at")
+  updatedAt DateTime                     @updatedAt @map("updated_at")
+
+  memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+
+  @@map("memory_embeddings")
+}
+
+model Conversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String   @default("New conversation") @db.VarChar(150)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([userId, updatedAt])
+  @@map("conversations")
+}
+
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @map("conversation_id") @db.Uuid
+  role           MessageRole
+  content        String      @db.Text
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}

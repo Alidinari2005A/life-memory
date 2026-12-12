@@ -39,6 +39,51 @@ Backend health check: `GET http://localhost:4000/api/health`
 - Frontend config lives in `frontend/.env`; only variables prefixed with `VITE_` are exposed to the browser. Never put a secret there.
 - `.env` files are ignored by Git; only `.env.example` templates are committed.
 
+## Database schema (LM-219 / LM-220)
+
+The PostgreSQL schema lives in `backend/prisma/schema.prisma` and the initial migration in
+`backend/prisma/migrations/20261212213000_init/migration.sql`. Field names stay camelCase in the
+client and map to snake_case tables/columns:
+
+| Table | Purpose |
+| --- | --- |
+| `users` | Account + bcrypt password hash; deleting a user cascades to everything below |
+| `categories` | Per-user, unique name, optional colour, `is_default` for seeded rows (LM-247) |
+| `tags` | Per-user, unique name (LM-249) |
+| `memories` | Title, description, `memory_date`, location, optional category, `is_favorite` |
+| `memory_tag` | Many-to-many memories ↔ tags (composite primary key) |
+| `media_files` | Uploaded files attached to a memory (LM-245) |
+| `favorites` | Explicit user ↔ memory favorite rows, unique per pair (LM-246) |
+| `memory_embeddings` | 1:1 with a memory: `vector(1536)` column + HNSW cosine index |
+| `conversations` | AI assistant threads per user (Epic 07) |
+| `messages` | `user` / `assistant` / `system` messages inside a conversation |
+
+Deleting a user cascades through all of their rows. Deleting a category sets
+`memories.category_id` to `NULL`; deleting a memory cascades to its tag links, media, favorite
+rows and embedding. Indexes cover the timeline (`user_id`, `memory_date`), favourites and
+category filters.
+
+### Apply it
+
+```bash
+cd backend
+cp .env.example .env      # set DATABASE_URL
+npm run db:migrate        # prisma migrate dev — creates the database and applies migrations
+npm run db:generate       # regenerate @prisma/client after editing the schema
+npm run db:studio         # optional GUI
+```
+
+The migration runs `CREATE EXTENSION IF NOT EXISTS vector`. If your database user cannot create
+extensions, install pgvector once as a superuser before migrating:
+
+```bash
+psql -d life_memory -c 'CREATE EXTENSION IF NOT EXISTS vector'
+```
+
+The embedding column is `vector(1536)` (OpenAI `text-embedding-3-small`); changing the dimension
+needs a new migration. The API still runs on the JSON store until the data layer is switched to
+Prisma in follow-up tickets (LM-221 onward).
+
 ## Shared validation (LM-215)
 
 Import the same schemas on both sides so client and server agree on the contract:
