@@ -81,7 +81,8 @@ psql -d life_memory -c 'CREATE EXTENSION IF NOT EXISTS vector'
 ```
 
 The embedding column is `vector(1536)` (OpenAI `text-embedding-3-small`); changing the dimension
-needs a new migration. The API still runs on the JSON store until the data layer is switched to
+needs a new migration. Prisma cannot express the HNSW access method, so the migration creates that
+index by hand and the schema declares it by name to keep `migrate dev` from dropping it. The API still runs on the JSON store until the data layer is switched to
 Prisma in follow-up tickets (LM-221 onward).
 
 ## Shared validation (LM-215)

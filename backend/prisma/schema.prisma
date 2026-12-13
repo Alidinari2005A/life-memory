@@ -164,6 +164,10 @@ model MemoryEmbedding {
 
   memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
 
+  // The migration creates this as a HNSW/cosine index; Prisma cannot express
+  // the access method, so declaring it by name stops `migrate dev` from
+  // trying to drop it.
+  @@index([embedding], map: "memory_embeddings_embedding_hnsw_idx")
   @@map("memory_embeddings")
 }
 
