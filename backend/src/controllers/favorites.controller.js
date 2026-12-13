@@ -1,8 +1,8 @@
 import * as favoritesService from '../services/favorites.service.js';
 
 export async function listFavorites(req, res) {
-  const memories = await favoritesService.listFavorites(req.user);
-  res.json({ memories });
+  const result = await favoritesService.listFavorites(req.user, res.locals.query);
+  res.json(result);
 }
 
 export async function addFavorite(req, res) {

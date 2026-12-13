@@ -15,6 +15,7 @@ const storeFile = process.env.STORE_FILE
   : resolve(here, '../../data/db.json');
 
 let cache = null;
+let loading = null;
 let writeQueue = Promise.resolve();
 
 const emptyState = () => ({ users: [], memories: [], categories: [], tags: [] });
@@ -22,18 +23,40 @@ const emptyState = () => ({ users: [], memories: [], categories: [], tags: [] })
 async function load() {
   if (cache) return cache;
 
-  try {
-    cache = JSON.parse(await readFile(storeFile, 'utf8'));
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    cache = emptyState();
+  // Concurrent first reads must share one in-flight load. Otherwise each one
+  // replaces `cache` with a fresh object and writes applied to the old object
+  // are silently lost.
+  if (!loading) {
+    loading = (async () => {
+      try {
+        cache = JSON.parse(await readFile(storeFile, 'utf8'));
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        cache = emptyState();
+      }
+
+      cache.users ??= [];
+      cache.memories ??= [];
+      cache.categories ??= [];
+      cache.tags ??= [];
+      return cache;
+    })();
   }
 
-  cache.users ??= [];
-  cache.memories ??= [];
-  cache.categories ??= [];
-  cache.tags ??= [];
-  return cache;
+  try {
+    return await loading;
+  } finally {
+    loading = null;
+  }
+}
+
+/** Case-insensitive name check used by the API's unique-name contract. */
+function nameTaken(items, userId, name, exceptId) {
+  const needle = name.toLowerCase();
+  return items.some(
+    (item) =>
+      item.userId === userId && item.id !== exceptId && item.name.toLowerCase() === needle,
+  );
 }
 
 async function persist() {
@@ -94,6 +117,8 @@ export const db = {
       if (index === -1) return false;
       state.users.splice(index, 1);
       state.memories = state.memories.filter((memory) => memory.userId !== id);
+      state.categories = state.categories.filter((category) => category.userId !== id);
+      state.tags = state.tags.filter((tag) => tag.userId !== id);
       return true;
     });
   },
@@ -148,6 +173,9 @@ export const db = {
 
   createCategory(category) {
     return mutate((state) => {
+      // Uniqueness is checked inside the serialized write: two concurrent
+      // creates cannot both pass a check made before entering the queue.
+      if (nameTaken(state.categories, category.userId, category.name)) return null;
       state.categories.push(category);
       return category;
     });
@@ -159,6 +187,9 @@ export const db = {
         (item) => item.id === id && item.userId === userId,
       );
       if (!category) return null;
+      if (patch.name !== undefined && nameTaken(state.categories, userId, patch.name, id)) {
+        return { conflict: true };
+      }
       Object.assign(category, patch);
       return category;
     });
@@ -202,6 +233,7 @@ export const db = {
 
   createTag(tag) {
     return mutate((state) => {
+      if (nameTaken(state.tags, tag.userId, tag.name)) return null;
       state.tags.push(tag);
       return tag;
     });
@@ -211,6 +243,9 @@ export const db = {
     return mutate((state) => {
       const tag = state.tags.find((item) => item.id === id && item.userId === userId);
       if (!tag) return null;
+      if (patch.name !== undefined && nameTaken(state.tags, userId, patch.name, id)) {
+        return { conflict: true };
+      }
       Object.assign(tag, patch);
       return tag;
     });

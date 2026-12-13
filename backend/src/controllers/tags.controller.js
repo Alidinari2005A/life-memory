@@ -1,8 +1,8 @@
 import * as tagsService from '../services/tags.service.js';
 
 export async function listTags(req, res) {
-  const tags = await tagsService.listTags(req.user);
-  res.json({ tags });
+  const result = await tagsService.listTags(req.user, res.locals.query);
+  res.json(result);
 }
 
 export async function createTag(req, res) {

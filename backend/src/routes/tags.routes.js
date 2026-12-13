@@ -7,15 +7,20 @@ import {
 } from '../controllers/tags.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { namedResourceSchema, updateNamedResourceSchema } from '@life-memory/shared';
+import {
+  idParamSchema,
+  paginationSchema,
+  tagSchema,
+  updateTagSchema,
+} from '@life-memory/shared';
 
 const router = Router();
 
 router.use(requireAuth);
 
-router.get('/', listTags);
-router.post('/', validate(namedResourceSchema), createTag);
-router.patch('/:id', validate(updateNamedResourceSchema), updateTag);
-router.delete('/:id', deleteTag);
+router.get('/', validate(paginationSchema, 'query'), listTags);
+router.post('/', validate(tagSchema), createTag);
+router.patch('/:id', validate(idParamSchema, 'params'), validate(updateTagSchema), updateTag);
+router.delete('/:id', validate(idParamSchema, 'params'), deleteTag);
 
 export default router;

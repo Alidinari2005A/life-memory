@@ -1,9 +1,15 @@
 import { db } from '../db/store.js';
 import { HttpError } from '../lib/http-error.js';
 
-export async function listFavorites(user) {
-  const memories = await db.listMemoriesByUser(user.id);
-  return memories.filter((memory) => memory.isFavorite);
+export async function listFavorites(user, { page = 1, limit = 20 } = {}) {
+  const all = (await db.listMemoriesByUser(user.id)).filter((memory) => memory.isFavorite);
+  const start = (page - 1) * limit;
+  return {
+    memories: all.slice(start, start + limit),
+    page,
+    limit,
+    total: all.length,
+  };
 }
 
 export async function addFavorite(user, memoryId) {

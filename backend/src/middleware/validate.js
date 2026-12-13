@@ -7,7 +7,14 @@ import { ZodError } from 'zod';
 export function validate(schema, source = 'body') {
   return (req, res, next) => {
     try {
-      req[source] = schema.parse(req[source]);
+      const parsed = schema.parse(req[source]);
+      // Express 5 exposes req.query as a getter, so keep parsed query values
+      // on res.locals instead of trying to overwrite req.query.
+      if (source === 'query') {
+        res.locals.query = parsed;
+      } else {
+        req[source] = parsed;
+      }
       next();
     } catch (error) {
       if (error instanceof ZodError) {

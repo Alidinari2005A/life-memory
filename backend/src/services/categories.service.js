@@ -4,17 +4,20 @@ import { HttpError } from '../lib/http-error.js';
 
 const now = () => new Date().toISOString();
 
-export async function listCategories(user) {
-  return db.listCategoriesByUser(user.id);
+export async function listCategories(user, { page = 1, limit = 20 } = {}) {
+  const all = await db.listCategoriesByUser(user.id);
+  const start = (page - 1) * limit;
+  return {
+    categories: all.slice(start, start + limit),
+    page,
+    limit,
+    total: all.length,
+  };
 }
 
 export async function createCategory(user, input) {
-  if (await db.findCategoryByName(user.id, input.name)) {
-    throw new HttpError(409, 'A category with that name already exists');
-  }
-
   const timestamp = now();
-  return db.createCategory({
+  const category = await db.createCategory({
     id: randomUUID(),
     userId: user.id,
     name: input.name,
@@ -22,20 +25,21 @@ export async function createCategory(user, input) {
     createdAt: timestamp,
     updatedAt: timestamp,
   });
+  if (!category) {
+    throw new HttpError(409, 'A category with that name already exists');
+  }
+
+  return category;
 }
 
 export async function updateCategory(user, id, input) {
-  if (input.name) {
-    const existing = await db.findCategoryByName(user.id, input.name);
-    if (existing && existing.id !== id) {
-      throw new HttpError(409, 'A category with that name already exists');
-    }
-  }
-
   const category = await db.updateCategoryForUser(id, user.id, {
     ...input,
     updatedAt: now(),
   });
+  if (category?.conflict) {
+    throw new HttpError(409, 'A category with that name already exists');
+  }
   if (!category) {
     throw new HttpError(404, 'Category not found');
   }

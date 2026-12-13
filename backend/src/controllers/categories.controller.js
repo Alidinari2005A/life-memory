@@ -1,8 +1,8 @@
 import * as categoriesService from '../services/categories.service.js';
 
 export async function listCategories(req, res) {
-  const categories = await categoriesService.listCategories(req.user);
-  res.json({ categories });
+  const result = await categoriesService.listCategories(req.user, res.locals.query);
+  res.json(result);
 }
 
 export async function createCategory(req, res) {

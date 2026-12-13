@@ -4,38 +4,42 @@ import { HttpError } from '../lib/http-error.js';
 
 const now = () => new Date().toISOString();
 
-export async function listTags(user) {
-  return db.listTagsByUser(user.id);
+export async function listTags(user, { page = 1, limit = 20 } = {}) {
+  const all = await db.listTagsByUser(user.id);
+  const start = (page - 1) * limit;
+  return {
+    tags: all.slice(start, start + limit),
+    page,
+    limit,
+    total: all.length,
+  };
 }
 
 export async function createTag(user, input) {
-  if (await db.findTagByName(user.id, input.name)) {
-    throw new HttpError(409, 'A tag with that name already exists');
-  }
-
   const timestamp = now();
-  return db.createTag({
+  // tagSchema rejects `color` outright, so nothing is silently dropped.
+  const tag = await db.createTag({
     id: randomUUID(),
     userId: user.id,
     name: input.name,
     createdAt: timestamp,
     updatedAt: timestamp,
   });
+  if (!tag) {
+    throw new HttpError(409, 'A tag with that name already exists');
+  }
+
+  return tag;
 }
 
 export async function updateTag(user, id, input) {
-  if (input.name) {
-    const existing = await db.findTagByName(user.id, input.name);
-    if (existing && existing.id !== id) {
-      throw new HttpError(409, 'A tag with that name already exists');
-    }
-  }
-
-  // Tags only carry a name; colour from the shared schema is ignored here.
   const patch = { updatedAt: now() };
   if (input.name !== undefined) patch.name = input.name;
 
   const tag = await db.updateTagForUser(id, user.id, patch);
+  if (tag?.conflict) {
+    throw new HttpError(409, 'A tag with that name already exists');
+  }
   if (!tag) {
     throw new HttpError(404, 'Tag not found');
   }
