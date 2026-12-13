@@ -9,18 +9,24 @@
 // - Embeddings live in a 1:1 `memory_embeddings` row with a pgvector column.
 //   pgvector cannot be declared here, so `prisma/migrations/*_init` creates the
 //   extension, the vector column and its HNSW index.
+// - Favorites are a boolean on `memories` (is_favorite); there is no favorites
+//   table, so the API and the database have a single source of truth.
+// - Composite (id, userId) uniques on owned rows let the repository enforce
+//   tenant isolation when it is wired up in LM-221+.
 //
 // Runtime note: services still use the JSON store (backend/src/db/store.js)
 // until the data layer is swapped over; this schema is the source of truth for
 // the PostgreSQL migration.
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [citext]
 }
 
 enum MessageRole {
@@ -33,7 +39,7 @@ enum MessageRole {
 
 model User {
   id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique @db.VarChar(320)
+  email        String   @unique @db.Citext
   passwordHash String   @map("password_hash")
   displayName  String   @map("display_name") @db.VarChar(80)
   createdAt    DateTime @default(now()) @map("created_at")
@@ -42,7 +48,7 @@ model User {
   memories      Memory[]
   categories    Category[]
   tags          Tag[]
-  favorites     Favorite[]
+  memoryTags    MemoryTag[]
   conversations Conversation[]
 
   @@map("users")
@@ -62,7 +68,8 @@ model Category {
 
   // One category name per user ("Travel" twice is a 409, matching the API).
   @@unique([userId, name])
-  @@index([userId])
+  // Composite key lets the repository scope category lookups by owner (LM-221+).
+  @@unique([id, userId])
   @@map("categories")
 }
 
@@ -77,7 +84,7 @@ model Tag {
   memories MemoryTag[]
 
   @@unique([userId, name])
-  @@index([userId])
+  @@unique([id, userId])
   @@map("tags")
 }
 
@@ -97,11 +104,10 @@ model Memory {
   category  Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   tags      MemoryTag[]
   media     MediaFile[]
-  favorites Favorite[]
   embedding MemoryEmbedding?
 
   // Timeline queries sort by date inside one user's memories.
-  @@index([userId])
+  @@unique([id, userId])
   @@index([userId, date])
   @@index([userId, isFavorite])
   @@index([categoryId])
@@ -109,15 +115,20 @@ model Memory {
 }
 
 /// Explicit join table for the many-to-many memory <-> tag relation (LM-220).
+/// `userId` is part of both composite FKs, so a memory can only be tagged with
+/// a tag owned by the same user - tenant isolation is enforced by the database.
 model MemoryTag {
   memoryId String @map("memory_id") @db.Uuid
   tagId    String @map("tag_id") @db.Uuid
+  userId   String @map("user_id") @db.Uuid
 
-  memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
-  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  memory Memory @relation(fields: [memoryId, userId], references: [id, userId], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId, userId], references: [id, userId], onDelete: Cascade)
 
   @@id([memoryId, tagId])
   @@index([tagId])
+  @@index([userId])
   @@map("memory_tag")
 }
 
@@ -127,28 +138,13 @@ model MediaFile {
   fileName    String   @map("file_name")
   storagePath String   @map("storage_path")
   mimeType    String   @map("mime_type") @db.VarChar(100)
-  sizeBytes   Int      @map("size_bytes")
+  sizeBytes   BigInt   @map("size_bytes") @db.BigInt
   createdAt   DateTime @default(now()) @map("created_at")
 
   memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
 
   @@index([memoryId])
   @@map("media_files")
-}
-
-model Favorite {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  memoryId  String   @map("memory_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at")
-
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
-
-  // A user can favorite a given memory once.
-  @@unique([userId, memoryId])
-  @@index([memoryId])
-  @@map("favorites")
 }
 
 /// 1:1 embedding for semantic search / RAG (Epic 06/07).

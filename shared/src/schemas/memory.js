@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const title = z.string().trim().min(1, 'Title is required').max(150);
 const description = z.string().trim().max(5000).optional();
-const id = z.string().trim().min(1);
+const id = z.string().trim().uuid('Must be a valid UUID');
 
 /** POST /api/memories */
 export const createMemorySchema = z

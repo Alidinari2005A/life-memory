@@ -1,9 +1,11 @@
 -- CreateSchema
 CREATE SCHEMA IF NOT EXISTS "public";
 
--- pgvector powers semantic search and RAG (LM-218 / Epic 06-07).
--- Requires the pgvector extension to be installable by this database user.
+-- pgvector is required for memory_embeddings (LM-218 / Epic 06-07).
 CREATE EXTENSION IF NOT EXISTS vector;
+
+-- CreateExtension
+CREATE EXTENSION IF NOT EXISTS "citext";
 
 -- CreateEnum
 CREATE TYPE "message_role" AS ENUM ('user', 'assistant', 'system');
@@ -11,7 +13,7 @@ CREATE TYPE "message_role" AS ENUM ('user', 'assistant', 'system');
 -- CreateTable
 CREATE TABLE "users" (
     "id" UUID NOT NULL,
-    "email" VARCHAR(320) NOT NULL,
+    "email" CITEXT NOT NULL,
     "password_hash" TEXT NOT NULL,
     "display_name" VARCHAR(80) NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -64,6 +66,7 @@ CREATE TABLE "memories" (
 CREATE TABLE "memory_tag" (
     "memory_id" UUID NOT NULL,
     "tag_id" UUID NOT NULL,
+    "user_id" UUID NOT NULL,
 
     CONSTRAINT "memory_tag_pkey" PRIMARY KEY ("memory_id","tag_id")
 );
@@ -75,20 +78,10 @@ CREATE TABLE "media_files" (
     "file_name" TEXT NOT NULL,
     "storage_path" TEXT NOT NULL,
     "mime_type" VARCHAR(100) NOT NULL,
-    "size_bytes" INTEGER NOT NULL,
+    "size_bytes" BIGINT NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "media_files_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "favorites" (
-    "id" UUID NOT NULL,
-    "user_id" UUID NOT NULL,
-    "memory_id" UUID NOT NULL,
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "favorites_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -129,19 +122,16 @@ CREATE TABLE "messages" (
 CREATE UNIQUE INDEX "users_email_key" ON "users"("email");
 
 -- CreateIndex
-CREATE INDEX "categories_user_id_idx" ON "categories"("user_id");
-
--- CreateIndex
 CREATE UNIQUE INDEX "categories_user_id_name_key" ON "categories"("user_id", "name");
 
 -- CreateIndex
-CREATE INDEX "tags_user_id_idx" ON "tags"("user_id");
+CREATE UNIQUE INDEX "categories_id_user_id_key" ON "categories"("id", "user_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "tags_user_id_name_key" ON "tags"("user_id", "name");
 
 -- CreateIndex
-CREATE INDEX "memories_user_id_idx" ON "memories"("user_id");
+CREATE UNIQUE INDEX "tags_id_user_id_key" ON "tags"("id", "user_id");
 
 -- CreateIndex
 CREATE INDEX "memories_user_id_memory_date_idx" ON "memories"("user_id", "memory_date");
@@ -153,16 +143,16 @@ CREATE INDEX "memories_user_id_is_favorite_idx" ON "memories"("user_id", "is_fav
 CREATE INDEX "memories_category_id_idx" ON "memories"("category_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "memories_id_user_id_key" ON "memories"("id", "user_id");
+
+-- CreateIndex
 CREATE INDEX "memory_tag_tag_id_idx" ON "memory_tag"("tag_id");
 
 -- CreateIndex
+CREATE INDEX "memory_tag_user_id_idx" ON "memory_tag"("user_id");
+
+-- CreateIndex
 CREATE INDEX "media_files_memory_id_idx" ON "media_files"("memory_id");
-
--- CreateIndex
-CREATE INDEX "favorites_memory_id_idx" ON "favorites"("memory_id");
-
--- CreateIndex
-CREATE UNIQUE INDEX "favorites_user_id_memory_id_key" ON "favorites"("user_id", "memory_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "memory_embeddings_memory_id_key" ON "memory_embeddings"("memory_id");
@@ -186,19 +176,16 @@ ALTER TABLE "memories" ADD CONSTRAINT "memories_user_id_fkey" FOREIGN KEY ("user
 ALTER TABLE "memories" ADD CONSTRAINT "memories_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "memory_tag" ADD CONSTRAINT "memory_tag_memory_id_fkey" FOREIGN KEY ("memory_id") REFERENCES "memories"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "memory_tag" ADD CONSTRAINT "memory_tag_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "memory_tag" ADD CONSTRAINT "memory_tag_tag_id_fkey" FOREIGN KEY ("tag_id") REFERENCES "tags"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "memory_tag" ADD CONSTRAINT "memory_tag_memory_id_user_id_fkey" FOREIGN KEY ("memory_id", "user_id") REFERENCES "memories"("id", "user_id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "memory_tag" ADD CONSTRAINT "memory_tag_tag_id_user_id_fkey" FOREIGN KEY ("tag_id", "user_id") REFERENCES "tags"("id", "user_id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "media_files" ADD CONSTRAINT "media_files_memory_id_fkey" FOREIGN KEY ("memory_id") REFERENCES "memories"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "favorites" ADD CONSTRAINT "favorites_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "favorites" ADD CONSTRAINT "favorites_memory_id_fkey" FOREIGN KEY ("memory_id") REFERENCES "memories"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "memory_embeddings" ADD CONSTRAINT "memory_embeddings_memory_id_fkey" FOREIGN KEY ("memory_id") REFERENCES "memories"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -209,6 +196,7 @@ ALTER TABLE "conversations" ADD CONSTRAINT "conversations_user_id_fkey" FOREIGN 
 -- AddForeignKey
 ALTER TABLE "messages" ADD CONSTRAINT "messages_conversation_id_fkey" FOREIGN KEY ("conversation_id") REFERENCES "conversations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
--- pgvector ANN index for cosine distance queries (manual: Prisma cannot express it).
+-- pgvector HNSW cosine index for similarity search (Prisma cannot express the access method).
+-- Requires pgvector >= 0.5.0.
 CREATE INDEX "memory_embeddings_embedding_hnsw_idx"
     ON "memory_embeddings" USING hnsw ("embedding" vector_cosine_ops);
