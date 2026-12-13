@@ -15,23 +15,39 @@ const storeFile = process.env.STORE_FILE
   : resolve(here, '../../data/db.json');
 
 let cache = null;
+let loading = null;
 let writeQueue = Promise.resolve();
 
-const emptyState = () => ({ users: [], memories: [] });
+const emptyState = () => ({ users: [], memories: [], categories: [], tags: [] });
 
 async function load() {
   if (cache) return cache;
 
-  try {
-    cache = JSON.parse(await readFile(storeFile, 'utf8'));
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    cache = emptyState();
+  // Concurrent first reads must share one in-flight load. Otherwise each one
+  // replaces `cache` with a fresh object and writes applied to the old object
+  // are silently lost.
+  if (!loading) {
+    loading = (async () => {
+      try {
+        cache = JSON.parse(await readFile(storeFile, 'utf8'));
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        cache = emptyState();
+      }
+
+      cache.users ??= [];
+      cache.memories ??= [];
+      cache.categories ??= [];
+      cache.tags ??= [];
+      return cache;
+    })();
   }
 
-  cache.users ??= [];
-  cache.memories ??= [];
-  return cache;
+  try {
+    return await loading;
+  } finally {
+    loading = null;
+  }
 }
 
 async function persist() {
@@ -107,22 +123,43 @@ export const db = {
     return read((state) => state.memories.find((memory) => memory.id === id) ?? null);
   },
 
-  updateMemory(id, patch) {
+  updateMemory(id, userId, patch) {
+    // Ownership is checked inside the serialized write, not in a separate read,
+    // so the row cannot disappear (or change owner) between check and write.
     return mutate((state) => {
-      const memory = state.memories.find((item) => item.id === id);
+      const memory = state.memories.find(
+        (item) => item.id === id && item.userId === userId,
+      );
       if (!memory) return null;
       Object.assign(memory, patch);
       return memory;
     });
   },
 
-  deleteMemory(id) {
+  deleteMemory(id, userId) {
     return mutate((state) => {
-      const index = state.memories.findIndex((memory) => memory.id === id);
+      const index = state.memories.findIndex(
+        (memory) => memory.id === id && memory.userId === userId,
+      );
       if (index === -1) return false;
       state.memories.splice(index, 1);
       return true;
     });
+  },
+
+  findCategoryForUser(id, userId) {
+    return read(
+      (state) =>
+        state.categories.find(
+          (category) => category.id === id && category.userId === userId,
+        ) ?? null,
+    );
+  },
+
+  findTagForUser(id, userId) {
+    return read(
+      (state) => state.tags.find((tag) => tag.id === id && tag.userId === userId) ?? null,
+    );
   },
 
   listMemoriesByUser(userId) {

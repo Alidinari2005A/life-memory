@@ -35,10 +35,29 @@ function toPatch(input) {
 }
 
 /**
- * Load a memory and make sure it belongs to the current user.
- * A missing memory and someone else's memory look identical (404) so the API
- * never reveals that an id exists.
+ * A category or tag id is only usable if it belongs to the current user.
+ * Without this check a crafted request could attach another account's ids and
+ * create a cross-tenant link once Prisma replaces the JSON store.
  */
+async function assertRelationsOwned(user, input) {
+  if (input.categoryId !== undefined && input.categoryId !== null) {
+    const category = await db.findCategoryForUser(input.categoryId, user.id);
+    if (!category) {
+      throw new HttpError(400, 'Category not found');
+    }
+  }
+
+  if (input.tagIds !== undefined) {
+    for (const tagId of input.tagIds) {
+      const tag = await db.findTagForUser(tagId, user.id);
+      if (!tag) {
+        throw new HttpError(400, 'Tag not found');
+      }
+    }
+  }
+}
+
+/** A missing memory and someone else's memory look identical (404). */
 async function findOwnedMemory(user, id) {
   const memory = await db.findMemoryById(id);
   if (!memory || memory.userId !== user.id) {
@@ -48,12 +67,20 @@ async function findOwnedMemory(user, id) {
 }
 
 export async function createMemory(user, input) {
+  await assertRelationsOwned(user, input);
   const memory = toMemory(user, input);
   return db.createMemory(memory);
 }
 
-export async function listMemories(user) {
-  return db.listMemoriesByUser(user.id);
+export async function listMemories(user, { page = 1, limit = 20 } = {}) {
+  const all = await db.listMemoriesByUser(user.id);
+  const start = (page - 1) * limit;
+  return {
+    memories: all.slice(start, start + limit),
+    page,
+    limit,
+    total: all.length,
+  };
 }
 
 export async function getMemory(user, id) {
@@ -61,19 +88,24 @@ export async function getMemory(user, id) {
 }
 
 export async function updateMemory(user, id, input) {
-  await findOwnedMemory(user, id);
-
+  await assertRelationsOwned(user, input);
   const patch = toPatch(input);
-  const memory = await db.updateMemory(id, {
+  const memory = await db.updateMemory(id, user.id, {
     ...patch,
     updatedAt: new Date().toISOString(),
   });
+  if (!memory) {
+    throw new HttpError(404, 'Memory not found');
+  }
 
   return memory;
 }
 
 export async function deleteMemory(user, id) {
-  await findOwnedMemory(user, id);
-  await db.deleteMemory(id);
+  const deleted = await db.deleteMemory(id, user.id);
+  if (!deleted) {
+    throw new HttpError(404, 'Memory not found');
+  }
+
   return { deleted: true };
 }

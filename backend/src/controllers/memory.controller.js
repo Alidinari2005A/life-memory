@@ -6,8 +6,8 @@ export async function createMemory(req, res) {
 }
 
 export async function listMemories(req, res) {
-  const memories = await memoryService.listMemories(req.user);
-  res.json({ memories });
+  const result = await memoryService.listMemories(req.user, res.locals.query);
+  res.json(result);
 }
 
 export async function getMemory(req, res) {
