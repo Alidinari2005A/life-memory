@@ -26,7 +26,7 @@ CREATE TABLE "users" (
 CREATE TABLE "categories" (
     "id" UUID NOT NULL,
     "user_id" UUID NOT NULL,
-    "name" VARCHAR(80) NOT NULL,
+    "name" CITEXT NOT NULL,
     "color" VARCHAR(7),
     "is_default" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -39,7 +39,7 @@ CREATE TABLE "categories" (
 CREATE TABLE "tags" (
     "id" UUID NOT NULL,
     "user_id" UUID NOT NULL,
-    "name" VARCHAR(80) NOT NULL,
+    "name" CITEXT NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 

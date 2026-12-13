@@ -48,8 +48,8 @@ client and map to snake_case tables/columns:
 | Table | Purpose |
 | --- | --- |
 | `users` | Account + bcrypt password hash; `email` is `citext` (case-insensitive unique) |
-| `categories` | Per-user, unique name, optional colour, `is_default` for seeded rows (LM-247) |
-| `tags` | Per-user, unique name (LM-249) |
+| `categories` | Per-user, unique name (`citext`, case-insensitive), optional colour, `is_default` for seeded rows (LM-247) |
+| `tags` | Per-user, unique name (`citext`), matching the API's case-insensitive 409 contract (LM-249) |
 | `memories` | Title, description, `memory_date`, location, optional category, `is_favorite` |
 | `memory_tag` | Many-to-many memories ↔ tags; carries `user_id` so tags can only link within one account |
 | `media_files` | Uploaded files attached to a memory (LM-245), `size_bytes` is `BIGINT` |
