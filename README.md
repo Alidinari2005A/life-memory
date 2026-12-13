@@ -39,6 +39,73 @@ Backend health check: `GET http://localhost:4000/api/health`
 - Frontend config lives in `frontend/.env`; only variables prefixed with `VITE_` are exposed to the browser. Never put a secret there.
 - `.env` files are ignored by Git; only `.env.example` templates are committed.
 
+## Database schema (LM-219 / LM-220)
+
+The PostgreSQL schema lives in `backend/prisma/schema.prisma` and the initial migration in
+`backend/prisma/migrations/20261212213000_init/migration.sql`. Field names stay camelCase in the
+client and map to snake_case tables/columns:
+
+| Table | Purpose |
+| --- | --- |
+| `users` | Account + bcrypt password hash; `email` is `citext` (case-insensitive unique) |
+| `categories` | Per-user, unique name, optional colour, `is_default` for seeded rows (LM-247) |
+| `tags` | Per-user, unique name (LM-249) |
+| `memories` | Title, description, `memory_date`, location, optional category, `is_favorite` |
+| `memory_tag` | Many-to-many memories ↔ tags; carries `user_id` so tags can only link within one account |
+| `media_files` | Uploaded files attached to a memory (LM-245), `size_bytes` is `BIGINT` |
+| `memory_embeddings` | 1:1 with a memory: `vector(1536)` column + HNSW cosine index |
+| `conversations` | AI assistant threads per user (Epic 07) |
+| `messages` | `user` / `assistant` / `system` messages inside a conversation |
+
+**Favorites have one source of truth:** `memories.is_favorite` (the `isFavorite` field already
+used by the API and JSON store). There is deliberately no `favorites` table; LM-246's endpoints
+toggle the boolean on the memory row.
+
+Deleting a user cascades through all of their rows. Deleting a category sets
+`memories.category_id` to `NULL`; deleting a memory cascades to its tag links, media and
+embedding. Indexes cover the timeline (`user_id`, `memory_date`), favourites and category
+filters; redundant single-column `user_id` indexes were dropped because composite indexes already
+cover that prefix.
+
+### Tenant isolation (required for LM-221+)
+
+The repository layer must scope every query by the authenticated `userId`:
+`where: { id, userId }` for `Memory`, `Category`, `Tag` and `Conversation`, and same-owner checks
+before attaching a `categoryId` or `tagIds`. Shared Zod schemas validate those ids as UUIDs, and
+`@@unique([id, userId])` on owned tables plus the composite `(memoryId, userId)` and
+`(tagId, userId)` FKs in `memory_tag` enforce isolation at the database level. `categoryId`
+stays a single-column nullable FK so a memory can exist without a category; the repository must
+check its owner before writing.
+
+### Apply it
+
+```bash
+cd backend
+cp .env.example .env      # set DATABASE_URL
+npm run db:migrate        # prisma migrate dev — creates the database and applies migrations
+npm run db:generate       # regenerate @prisma/client after editing the schema
+npm run db:studio         # optional GUI
+```
+
+Requirements and operational limits:
+
+- **pgvector >= 0.5.0** is required for the HNSW index. The migration runs
+  `CREATE EXTENSION IF NOT EXISTS vector` (and `citext`); your database role must be allowed to
+  create extensions. If it is not, install both once as a superuser:
+  `psql -d life_memory -c 'CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS citext'`.
+- `prisma migrate dev` also creates a **shadow database** and needs extension rights there. On
+  managed Postgres where that is impossible, use `npm run db:deploy` (`prisma migrate deploy`) in
+  CI/production after installing the extensions yourself.
+- The embedding column is `vector(1536)` (OpenAI `text-embedding-3-small`); `Unsupported(...)` is
+  not exposed in the generated Prisma client, so similarity queries must use `$queryRaw`. Changing
+  the dimension needs a new migration.
+- `@default(uuid())` is applied by Prisma, not the database; raw SQL inserts must supply ids.
+- Prisma cannot express the HNSW access method: the migration creates it by hand and the schema
+  declares it by name to stop `migrate dev` dropping it. **Every future migration must preserve
+  `memory_embeddings_embedding_hnsw_idx`.**
+
+The API still runs on the JSON store until the data layer is switched to Prisma in LM-221+.
+
 ## Shared validation (LM-215)
 
 Import the same schemas on both sides so client and server agree on the contract:
