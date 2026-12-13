@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 const title = z.string().trim().min(1, 'Title is required').max(150);
 const description = z.string().trim().max(5000).optional();
-
 /** Ids sent by clients must be real UUIDs (also used for :id path params). */
 export const uuidSchema = z.string().trim().uuid('Must be a valid UUID');
 export const idParamSchema = z.object({ id: uuidSchema });

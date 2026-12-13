@@ -18,11 +18,13 @@ app.use((_req, res) => {
 
 app.use((error, _req, res, _next) => {
   const status = error.status ?? 500;
-  if (status >= 500) {
+  // 501 is an intentional "not implemented yet" response, not a server fault.
+  if (status >= 500 && status !== 501) {
     console.error(error);
   }
   res.status(status).json({
-    error: status >= 500 ? 'Internal server error' : error.message,
+    // 501 stubs are intentional: keep the ticket message visible to clients.
+    error: status >= 500 && status !== 501 ? 'Internal server error' : error.message,
     ...(error.details ? { details: error.details } : {}),
   });
 });

@@ -117,6 +117,8 @@ export const db = {
       if (index === -1) return false;
       state.users.splice(index, 1);
       state.memories = state.memories.filter((memory) => memory.userId !== id);
+      state.categories = state.categories.filter((category) => category.userId !== id);
+      state.tags = state.tags.filter((tag) => tag.userId !== id);
       return true;
     });
   },
@@ -181,6 +183,131 @@ export const db = {
 
   countMemoriesByUser(userId) {
     return read((state) => state.memories.filter((memory) => memory.userId === userId).length);
+  },
+
+  /** Flip the favorite flag on a memory the user owns. Null means "not found or not yours". */
+  setMemoryFavorite(id, userId, isFavorite) {
+    return mutate((state) => {
+      const memory = state.memories.find((item) => item.id === id && item.userId === userId);
+      if (!memory) return null;
+      memory.isFavorite = isFavorite;
+      memory.updatedAt = new Date().toISOString();
+      return memory;
+    });
+  },
+
+  listCategoriesByUser(userId) {
+    return read((state) =>
+      state.categories
+        .filter((category) => category.userId === userId)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    );
+  },
+
+  findCategoryByName(userId, name) {
+    const needle = name.toLowerCase();
+    return read(
+      (state) =>
+        state.categories.find(
+          (category) => category.userId === userId && category.name.toLowerCase() === needle,
+        ) ?? null,
+    );
+  },
+
+  createCategory(category) {
+    return mutate((state) => {
+      // Uniqueness is checked inside the serialized write: two concurrent
+      // creates cannot both pass a check made before entering the queue.
+      if (nameTaken(state.categories, category.userId, category.name)) return null;
+      state.categories.push(category);
+      return category;
+    });
+  },
+
+  updateCategoryForUser(id, userId, patch) {
+    return mutate((state) => {
+      const category = state.categories.find(
+        (item) => item.id === id && item.userId === userId,
+      );
+      if (!category) return null;
+      if (patch.name !== undefined && nameTaken(state.categories, userId, patch.name, id)) {
+        return { conflict: true };
+      }
+      Object.assign(category, patch);
+      return category;
+    });
+  },
+
+  /** Delete a category and detach it from the user's memories in one write. */
+  deleteCategoryForUser(id, userId) {
+    return mutate((state) => {
+      const index = state.categories.findIndex(
+        (item) => item.id === id && item.userId === userId,
+      );
+      if (index === -1) return false;
+
+      state.categories.splice(index, 1);
+      for (const memory of state.memories) {
+        if (memory.userId === userId && memory.categoryId === id) {
+          memory.categoryId = null;
+        }
+      }
+      return true;
+    });
+  },
+
+  listTagsByUser(userId) {
+    return read((state) =>
+      state.tags
+        .filter((tag) => tag.userId === userId)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    );
+  },
+
+  findTagByName(userId, name) {
+    const needle = name.toLowerCase();
+    return read(
+      (state) =>
+        state.tags.find(
+          (tag) => tag.userId === userId && tag.name.toLowerCase() === needle,
+        ) ?? null,
+    );
+  },
+
+  createTag(tag) {
+    return mutate((state) => {
+      if (nameTaken(state.tags, tag.userId, tag.name)) return null;
+      state.tags.push(tag);
+      return tag;
+    });
+  },
+
+  updateTagForUser(id, userId, patch) {
+    return mutate((state) => {
+      const tag = state.tags.find((item) => item.id === id && item.userId === userId);
+      if (!tag) return null;
+      if (patch.name !== undefined && nameTaken(state.tags, userId, patch.name, id)) {
+        return { conflict: true };
+      }
+      Object.assign(tag, patch);
+      return tag;
+    });
+  },
+
+  /** Delete a tag and strip it from every memory that references it. */
+  deleteTagForUser(id, userId) {
+    return mutate((state) => {
+      const index = state.tags.findIndex((item) => item.id === id && item.userId === userId);
+      if (index === -1) return false;
+
+      state.tags.splice(index, 1);
+      for (const memory of state.memories) {
+        if (memory.userId === userId && Array.isArray(memory.tagIds)) {
+          memory.tagIds = memory.tagIds.filter((tagId) => tagId !== id);
+        }
+      }
+      return true;
+    });
   },
 };
 
