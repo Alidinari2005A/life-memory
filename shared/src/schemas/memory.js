@@ -7,6 +7,7 @@ const description = z.string().trim().max(5000).optional();
 export const uuidSchema = z.string().trim().uuid('Must be a valid UUID');
 export const idParamSchema = z.object({ id: uuidSchema });
 export const memoryIdParamSchema = z.object({ memoryId: uuidSchema });
+export const mediaIdParamSchema = z.object({ memoryId: uuidSchema, mediaId: uuidSchema });
 
 /**
  * `z.coerce.date()` alone turns null into new Date(null) = 1970-01-01.

@@ -50,6 +50,15 @@ async function load() {
   }
 }
 
+/** Case-insensitive name check used by the API's unique-name contract. */
+function nameTaken(items, userId, name, exceptId) {
+  const needle = name.toLowerCase();
+  return items.some(
+    (item) =>
+      item.userId === userId && item.id !== exceptId && item.name.toLowerCase() === needle,
+  );
+}
+
 async function persist() {
   await mkdir(dirname(storeFile), { recursive: true });
   const tmp = `${storeFile}.tmp`;
