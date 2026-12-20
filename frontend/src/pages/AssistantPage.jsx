@@ -1,5 +1,5 @@
 import { sendMessageSchema } from '@life-memory/shared';
-import { Bot, MessageCircle, Plus, Send, Sparkles } from 'lucide-react';
+import { BookMarked, Bot, MessageCircle, Plus, Send, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from '../components/ui/Alert.jsx';
 import { Button } from '../components/ui/Button.jsx';
@@ -208,6 +208,8 @@ export function AssistantPage() {
             ) : (
               messages.map((message) => {
                 const mine = message.role === 'user';
+                const sources = Array.isArray(message.sources) ? message.sources : [];
+                const noMatch = !mine && message.matched === false;
                 return (
                   <div
                     key={message.id}
@@ -218,14 +220,40 @@ export function AssistantPage() {
                         <Bot className="size-4" aria-hidden="true" />
                       </span>
                     ) : null}
-                    <div
-                      className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap ${
-                        mine
-                          ? 'bg-brand-600 text-white'
-                          : 'bg-surface-100 text-slate-700 dark:bg-white/5 dark:text-slate-200'
-                      }`}
-                    >
-                      {message.content}
+                    <div className={`max-w-[80%] ${mine ? '' : 'space-y-2'}`}>
+                      <div
+                        className={`rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap ${
+                          mine
+                            ? 'bg-brand-600 text-white'
+                            : 'bg-surface-100 text-slate-700 dark:bg-white/5 dark:text-slate-200'
+                        }`}
+                      >
+                        {message.content}
+                      </div>
+
+                      {!mine && noMatch ? (
+                        <p className="px-1 text-xs text-amber-700 dark:text-amber-300" role="status">
+                          No matching memories were found. Answers never go beyond your saved memories.
+                        </p>
+                      ) : null}
+
+                      {!mine && !noMatch && sources.length > 0 ? (
+                        <div className="px-1">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            Sources
+                          </p>
+                          <ul className="mt-1 flex flex-wrap gap-1.5" aria-label="Memories used for this answer">
+                            {sources.map((source) => (
+                              <li key={source.id ?? source.title}>
+                                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
+                                  <BookMarked className="size-3 text-brand-600 dark:text-brand-300" aria-hidden="true" />
+                                  <span className="max-w-[14rem] truncate">{source.title || 'Untitled memory'}</span>
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 );
