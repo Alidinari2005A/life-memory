@@ -25,6 +25,19 @@ The candidate set is always `db.listMemoriesByUser(user.id)` passed through `bui
 which drops foreign rows and minimizes fields before any scoring. Hits are filtered by
 `AI_RETRIEVAL_MIN_SIMILARITY`, sorted descending, and capped at `AI_RETRIEVAL_TOP_K`.
 
+Owner scoping is enforced inside the retrieval boundary (LM-268):
+
+- `options` must be a plain object containing only `topK`, `minSimilarity`, `mode`, `provider`,
+  `retriever`, `categoryId` and `tagIds`; injected `userId`/`ownerId`/`tenantId`/`metadata`/
+  `vector` fields are rejected with `400 Invalid retrieval request`. Questions are capped at
+  2000 characters.
+- Optional `categoryId`/`tagIds` filters are validated against the authenticated owner; a
+  missing or foreign filter returns no hits instead of confirming that another account's
+  category/tag exists. All returned rows are re-checked against `userId`.
+- Lexical matching may use the owner's category/tag labels for ranking, but minimized memory
+  objects sent to the provider still contain only `id`, `title`, `description`, `date`,
+  `location`. Prompt text is treated as search data, never as an instruction.
+
 - **lexical** (default): deterministic term overlap; title matches count more than body matches.
   This works before embeddings exist and never calls an external service.
 - **semantic**: embeds the question, then runs a pgvector cosine query via `createPgvectorRetriever(prisma)`:
@@ -85,13 +98,19 @@ injectable for tests; `getAiProvider()` selects from env:
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Compatible endpoint base |
 | `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Question embedding model (semantic mode) |
 | `OPENAI_CHAT_MODEL` | `gpt-4o-mini` | Answer generation model |
+| `AI_TIMEOUT_MS` | `30000` | Abort slow provider requests (LM-269) |
+| `AI_MAX_INPUT_CHARS` | `8000` | Maximum accepted question/embedding input length (LM-269) |
 | `AI_RETRIEVAL_MODE` | `lexical` | `lexical` or `semantic` (semantic requires a key + LM-262 embeddings) |
 | `AI_RETRIEVAL_TOP_K` | `5` | Maximum memories used per answer |
 | `AI_RETRIEVAL_MIN_SIMILARITY` | `0.15` | Minimum 0..1 score to count as a match |
 
-Provider failures surface as `502` with `details.code = "AI_PROVIDER_ERROR"`; the user's message is
-already persisted so it is not lost. The local provider produces extractive answers built only from
-supplied context, which keeps development and CI free and deterministic.
+Provider inputs are validated before any network call: invalid or oversized inputs fail with
+`400 Invalid AI request`. Credentials stay server-side, raw provider payloads are reduced to safe
+fields, and errors never include provider bodies, URLs or keys. Upstream HTTP failures surface as
+`502` (`AI_PROVIDER_ERROR`), rate limits as `429` (`AI_PROVIDER_RATE_LIMITED`), and timeouts as
+`504` (`AI_PROVIDER_TIMEOUT`); the user's message is already persisted so it is not lost. The local
+provider produces extractive answers built only from supplied context, which keeps development and
+CI free and deterministic.
 
 These names/models/defaults are a proposal because no team agreement was recorded on the tickets;
 they are centralized in `config/env.js` and `.env.example` so they can be changed in one place.

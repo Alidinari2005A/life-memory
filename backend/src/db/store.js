@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HttpError } from '../lib/http-error.js';
 
 /**
  * Tiny file-backed store used until Epic 02 (PostgreSQL + pgvector) lands.
@@ -72,6 +73,47 @@ function nameTaken(items, userId, name, exceptId) {
   );
 }
 
+/** Every owned row must point at an existing account (LM-221). */
+function requireExistingOwner(state, userId) {
+  if (
+    typeof userId !== 'string' ||
+    !userId ||
+    !state.users.some((user) => user.id === userId)
+  ) {
+    throw new HttpError(400, 'A valid owner is required');
+  }
+  return userId;
+}
+
+/** Reject any update that tries to move a row to another account (LM-221). */
+function assertOwnerUnchanged(patch, userId) {
+  if (Object.prototype.hasOwnProperty.call(patch, 'userId') && patch.userId !== userId) {
+    throw new HttpError(400, 'Ownership cannot be changed');
+  }
+  return patch;
+}
+
+/**
+ * A memory may only link to a category and tags owned by the same account.
+ * Runs inside the serialized write so a relation cannot be reassigned before
+ * the check (LM-221).
+ */
+function assertRelationsOwned(state, userId, { categoryId, tagIds } = {}) {
+  if (categoryId !== undefined && categoryId !== null) {
+    const category = state.categories.find(
+      (item) => item.id === categoryId && item.userId === userId,
+    );
+    if (!category) throw new HttpError(400, 'Category not found');
+  }
+
+  if (tagIds !== undefined) {
+    for (const tagId of tagIds) {
+      const tag = state.tags.find((item) => item.id === tagId && item.userId === userId);
+      if (!tag) throw new HttpError(400, 'Tag not found');
+    }
+  }
+}
+
 async function persist() {
   await mkdir(dirname(storeFile), { recursive: true });
   const tmp = `${storeFile}.tmp`;
@@ -97,14 +139,14 @@ async function read(select) {
   return select(cache);
 }
 
-function insertUser(state, user) {
-  state.users.push(user);
-  return user;
+function emailMatches(user, email) {
+  return String(user.email).toLowerCase() === email;
 }
 
 export const db = {
   findUserByEmail(email) {
-    return read((state) => state.users.find((user) => user.email === email) ?? null);
+    const needle = String(email ?? '').toLowerCase();
+    return read((state) => state.users.find((user) => emailMatches(user, needle)) ?? null);
   },
 
   findUserById(id) {
@@ -112,7 +154,15 @@ export const db = {
   },
 
   createUser(user) {
-    return mutate((state) => insertUser(state, user));
+    return mutate((state) => {
+      // Uniqueness is checked inside the serialized write (case-insensitive,
+      // matching the Prisma citext column) so concurrent registrations cannot
+      // both create the same email address.
+      const needle = String(user?.email ?? '').toLowerCase();
+      if (!needle || state.users.some((existing) => emailMatches(existing, needle))) return null;
+      state.users.push(user);
+      return user;
+    });
   },
 
   updateUser(id, patch) {
@@ -297,6 +347,8 @@ export const db = {
 
   createMemory(memory) {
     return mutate((state) => {
+      requireExistingOwner(state, memory.userId);
+      assertRelationsOwned(state, memory.userId, memory);
       state.memories.push(memory);
       return memory;
     });
@@ -320,6 +372,8 @@ export const db = {
         (item) => item.id === id && item.userId === userId,
       );
       if (!memory) return null;
+      assertOwnerUnchanged(patch, userId);
+      assertRelationsOwned(state, userId, patch);
       Object.assign(memory, patch);
       return memory;
     });
@@ -394,6 +448,7 @@ export const db = {
 
   createCategory(category) {
     return mutate((state) => {
+      requireExistingOwner(state, category.userId);
       // Uniqueness is checked inside the serialized write: two concurrent
       // creates cannot both pass a check made before entering the queue.
       if (nameTaken(state.categories, category.userId, category.name)) return null;
@@ -408,6 +463,7 @@ export const db = {
         (item) => item.id === id && item.userId === userId,
       );
       if (!category) return null;
+      assertOwnerUnchanged(patch, userId);
       if (patch.name !== undefined && nameTaken(state.categories, userId, patch.name, id)) {
         return { conflict: true };
       }
@@ -454,6 +510,7 @@ export const db = {
 
   createTag(tag) {
     return mutate((state) => {
+      requireExistingOwner(state, tag.userId);
       if (nameTaken(state.tags, tag.userId, tag.name)) return null;
       state.tags.push(tag);
       return tag;
@@ -464,6 +521,7 @@ export const db = {
     return mutate((state) => {
       const tag = state.tags.find((item) => item.id === id && item.userId === userId);
       if (!tag) return null;
+      assertOwnerUnchanged(patch, userId);
       if (patch.name !== undefined && nameTaken(state.tags, userId, patch.name, id)) {
         return { conflict: true };
       }
@@ -563,6 +621,9 @@ export function publicUser(user) {
     email: user.email,
     displayName: user.displayName,
     emailVerified: Boolean(user.emailVerified),
+    // Consent state is read by the privacy controller from the sanitized req.user.
+    aiTrainingConsent: Boolean(user.aiTrainingConsent),
+    aiTrainingConsentAt: user.aiTrainingConsentAt ?? null,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
