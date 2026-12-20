@@ -9,9 +9,8 @@ import { api, apiErrorMessage } from '../lib/api.js';
 /**
  * AI Assistant chat interface (LM-261).
  *
- * Conversations and messages are persisted through the LM-260 API. Generating
- * grounded answers from memories is LM-263–265; until then the UI stores the
- * user's messages and says so plainly instead of faking a reply.
+ * Conversations and messages are persisted through the LM-260 API; each user
+ * message is answered from their own memories by the LM-264/265 RAG pipeline.
  */
 export function AssistantPage() {
   const [conversations, setConversations] = useState([]);
@@ -111,7 +110,7 @@ export function AssistantPage() {
 
     try {
       const { data } = await api.post(`/api/conversations/${activeId}/messages`, parsed.data);
-      setMessages((current) => [...current, data.message]);
+      setMessages((current) => [...current, data.message, ...(data.reply ? [data.reply] : [])]);
       setDraft('');
       setConversations((current) =>
         current.map((conversation) =>
@@ -146,11 +145,6 @@ export function AssistantPage() {
           Your conversations stay private to your account.
         </p>
       </header>
-
-      <Alert tone="info">
-        Answers drawn from your memories are coming in the next sprint (LM-263–265). Your messages
-        are saved now and will be picked up when the assistant goes live.
-      </Alert>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { db } from '../db/store.js';
 import { HttpError } from '../lib/http-error.js';
+import { answerQuestion } from './rag.service.js';
 
 /**
  * Conversations and messages persistence (LM-260).
@@ -47,20 +48,39 @@ export async function listMessages(user, conversationId) {
   return messages;
 }
 
-/** Store a message sent by the signed-in user. AI replies land in LM-263–265. */
+/**
+ * Store the user's message, then answer it from their own memories (LM-264/265).
+ * The user message is persisted first; if the provider fails, the client gets a
+ * 502 and can reload the thread without losing what they wrote.
+ */
 export async function sendMessage(user, conversationId, { content }) {
+  const text = content.trim();
   const message = await db.createMessageForConversation(conversationId, user.id, {
     id: randomUUID(),
     conversationId,
     userId: user.id,
     role: 'user',
-    content: content.trim(),
+    content: text,
     createdAt: new Date().toISOString(),
   });
   if (!message) {
     throw new HttpError(404, 'Conversation not found');
   }
-  return message;
+
+  const answer = await answerQuestion(user, text);
+  const reply = await db.createMessageForConversation(conversationId, user.id, {
+    id: randomUUID(),
+    conversationId,
+    userId: user.id,
+    role: 'assistant',
+    content: answer.answer,
+    sources: answer.sources,
+    matched: answer.matched,
+    model: answer.model,
+    createdAt: new Date().toISOString(),
+  });
+
+  return { message, reply };
 }
 
 export async function deleteConversation(user, id) {

@@ -172,8 +172,9 @@ fully working; the rest return `501 Not Implemented` with the ticket that will f
 | GET / POST | `/api/conversations/:id/messages` | List / send messages in an owned conversation (LM-260) |
 
 Conversation sessions and messages are persisted per user with a composite `(conversation_id,
-user_id)` foreign key; see [docs/conversations.md](./docs/conversations.md). AI retrieval and answer
-generation are still planned for LM-263–265.
+user_id)` foreign key; see [docs/conversations.md](./docs/conversations.md). Sending a message stores
+it and returns a grounded assistant reply from the user's own memories (LM-264/265); see
+[docs/ai-rag.md](./docs/ai-rag.md).
 
 Categories and tags are per-user and unique by name (case-insensitive): a duplicate returns `409`.
 Deleting a category clears it from the user's memories; deleting a tag strips it from their tag
@@ -191,6 +192,14 @@ used for model training without explicit, recorded consent. AI code must build p
 of reading memory rows directly: only the authenticated owner's rows are kept, fields are
 minimized, and the training purpose returns `403 AI_TRAINING_CONSENT_REQUIRED` until the owner
 opts in via `PUT /api/privacy/ai`. See [docs/ai-privacy.md](./docs/ai-privacy.md).
+
+## AI retrieval and answers (LM-264/265)
+
+Sending a message to a conversation ranks the user's own memories (term overlap by default, pgvector
+cosine similarity once LM-262 embeddings exist) and answers strictly from them. No matching memory
+means an explicit "could not find" reply with no provider call. The provider is optional: without
+`OPENAI_API_KEY` an offline extractive fallback keeps development and tests free. See
+[docs/ai-rag.md](./docs/ai-rag.md).
 
 ## Security tests (LM-282)
 
@@ -229,7 +238,7 @@ required together); the API POSTs `{ from, to, subject, text, html }` as JSON to
 | `/verify-email?token=…` | Public | Confirm an email address |
 | `/dashboard` | ✅ | Dashboard |
 | `/memories`, `/timeline`, `/explore`, `/statistics` | ✅ | Navigation placeholders for later sprints |
-| `/assistant` | ✅ | Chat interface over the LM-260 conversations API; answers from memories arrive in LM-263–265 |
+| `/assistant` | ✅ | Chat interface over the LM-260 conversations API, answered from the user's memories (LM-264/265) |
 | `/settings` | ✅ | Profile, password and account deletion |
 
 The app shell (LM-234) uses a persistent sidebar on large screens and an off-canvas drawer on

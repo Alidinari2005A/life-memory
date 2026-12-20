@@ -14,6 +14,18 @@ const envSchema = z
     JWT_REFRESH_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(7),
     DATABASE_URL: z.string().optional(),
 
+    // AI retrieval + answers (LM-264/265). All optional: without a key the
+    // services use deterministic, fully offline fallbacks so local dev and
+    // tests never call a paid provider. "semantic" needs real stored embeddings
+    // from LM-262 and therefore an embedding provider.
+    OPENAI_API_KEY: z.string().optional(),
+    OPENAI_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
+    OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
+    OPENAI_CHAT_MODEL: z.string().min(1).default('gpt-4o-mini'),
+    AI_RETRIEVAL_MODE: z.enum(['lexical', 'semantic']).default('lexical'),
+    AI_RETRIEVAL_TOP_K: z.coerce.number().int().min(1).max(20).default(5),
+    AI_RETRIEVAL_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.15),
+
     // Links inside transactional emails point at the web client (LM-227).
     FRONTEND_URL: z.string().url().default('http://localhost:5173'),
     MAIL_FROM: z.string().default('LIFE MEMORY <no-reply@life-memory.app>'),
@@ -40,6 +52,14 @@ const envSchema = z
         code: 'custom',
         path: ['DEV_MAIL_LINKS'],
         message: 'DEV_MAIL_LINKS must be false in production',
+      });
+    }
+
+    if (value.AI_RETRIEVAL_MODE === 'semantic' && !value.OPENAI_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OPENAI_API_KEY'],
+        message: 'OPENAI_API_KEY is required when AI_RETRIEVAL_MODE=semantic',
       });
     }
 

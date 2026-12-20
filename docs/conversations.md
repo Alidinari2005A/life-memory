@@ -1,8 +1,8 @@
 # Conversations and messages (LM-260)
 
 AI chat sessions are stored per user in `conversations` and `messages`. This ticket replaces the
-501 stubs with real persistence and account-scoped APIs. Retrieval and answer generation (RAG)
-land in LM-263–265; this ticket only owns the data model and CRUD surface.
+501 stubs with real persistence and account-scoped APIs. Retrieval and grounded answer generation
+(LM-264/265) build on this surface; see [ai-rag.md](./ai-rag.md).
 
 ## Data model
 
@@ -31,7 +31,7 @@ All routes require `Authorization: Bearer <accessToken>`.
 | GET | `/api/conversations` | — | `{ conversations: [...] }`, newest first |
 | POST | `/api/conversations` | `{ title? }` | `201 { conversation }` (default title "New conversation") |
 | GET | `/api/conversations/:id/messages` | — | `{ messages: [...] }` in chronological order |
-| POST | `/api/conversations/:id/messages` | `{ content }` | `201 { message }` with `role: 'user'` |
+| POST | `/api/conversations/:id/messages` | `{ content }` | `201 { message, reply }` — the stored user message and its grounded assistant reply |
 
 Validation uses shared Zod schemas (`createConversationSchema`, `sendMessageSchema`); both are
 `.strict()` and return `400` with field-level issues. A missing **or foreign** conversation returns
@@ -48,5 +48,6 @@ Validation uses shared Zod schemas (`createConversationSchema`, `sendMessageSche
 ## Tests
 
 `npm test -w @life-memory/backend` includes `backend/test/conversations.test.js`, which starts the
-real Express app against a temporary store and checks create/list, ordered messages, foreign-account
-404s on read **and** write, validation, and cascade on account deletion.
+real Express app against a temporary store and checks create/list, ordered messages (user + assistant
+replies), foreign-account 404s on read **and** write, validation, and cascade on account deletion.
+`backend/test/rag.test.js` covers the answer pipeline; see [ai-rag.md](./ai-rag.md).

@@ -87,10 +87,12 @@ test('messages persist in order and are scoped to the owning conversation', asyn
 
   const own = await request(`/conversations/${id}/messages`, { token: aliceToken });
   assert.equal(own.status, 200);
-  assert.deepEqual(own.data.messages.map((m) => m.content), [
-    'Where did I go in 2024?',
-    'Rome and Lisbon',
-  ]);
+  // LM-265 adds an assistant reply after every user message.
+  assert.deepEqual(
+    own.data.messages.filter((m) => m.role === 'user').map((m) => m.content),
+    ['Where did I go in 2024?', 'Rome and Lisbon'],
+  );
+  assert.equal(own.data.messages.filter((m) => m.role === 'assistant').length, 2);
 
   const foreignRead = await request(`/conversations/${id}/messages`, { token: bobToken });
   assert.equal(foreignRead.status, 404);

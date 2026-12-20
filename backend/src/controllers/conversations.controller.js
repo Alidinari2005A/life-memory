@@ -16,6 +16,10 @@ export async function listMessages(req, res) {
 }
 
 export async function sendMessage(req, res) {
-  const message = await conversationsService.sendMessage(req.user, req.params.id, req.body);
-  res.status(201).json({ message });
+  const { message, reply } = await conversationsService.sendMessage(
+    req.user,
+    req.params.id,
+    req.body,
+  );
+  res.status(201).json({ message, reply });
 }
