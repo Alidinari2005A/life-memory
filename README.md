@@ -204,6 +204,13 @@ means an explicit "could not find" reply with no provider call. The provider is 
 `OPENAI_API_KEY` an offline extractive fallback keeps development and tests free. See
 [docs/ai-rag.md](./docs/ai-rag.md).
 
+## Question processing (LM-263)
+
+Questions are parsed server-side into owner-scoped date ranges, category/tag references and
+keywords (ISO dates, `in July 2024`, `last week`, `last summer`, etc.). Dates boost lexical ranking,
+inferred labels never hide memories, and the structured `intent` is returned with the assistant
+reply. Parsing is deterministic, offline and matches only the asking user's own categories/tags.
+
 ## Security tests (LM-282)
 
 ```bash
