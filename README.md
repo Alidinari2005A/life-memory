@@ -215,6 +215,13 @@ memory CRUD still succeeds without a database or API key. Vectors whose size doe
 never written to a `vector(1536)` column. All provider traffic goes through
 `ai-provider.service.js` (LM-269), so API keys and raw provider payloads never reach the HTTP API.
 
+## Question processing (LM-263)
+
+Questions are parsed server-side into owner-scoped date ranges, category/tag references and
+keywords (ISO dates, `in July 2024`, `last week`, `last summer`, etc.). Dates boost lexical ranking,
+inferred labels never hide memories, and the structured `intent` is returned with the assistant
+reply. Parsing is deterministic, offline and matches only the asking user's own categories/tags.
+
 ## Security tests (LM-282)
 
 ```bash
