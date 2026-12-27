@@ -29,6 +29,7 @@ export function buildSearchParams(input = {}) {
   if (tagIds) candidate.tagIds = tagIds;
   if (input.dateFrom) candidate.dateFrom = input.dateFrom;
   if (input.dateTo) candidate.dateTo = input.dateTo;
+  if (input.mediaType) candidate.mediaType = input.mediaType;
 
   const parsed = searchQuerySchema.safeParse(candidate);
   if (!parsed.success) {
@@ -45,5 +46,6 @@ export function buildSearchParams(input = {}) {
   if (parsed.data.tagIds.length) params.tagIds = parsed.data.tagIds.join(',');
   if (parsed.data.dateFrom) params.dateFrom = parsed.data.dateFrom;
   if (parsed.data.dateTo) params.dateTo = parsed.data.dateTo;
+  if (parsed.data.mediaType) params.mediaType = parsed.data.mediaType;
   return { status: 'valid', params };
 }

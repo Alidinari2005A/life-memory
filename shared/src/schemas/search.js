@@ -2,6 +2,17 @@ import { z } from 'zod';
 import { sanitizedTextSchema } from '../sanitize.js';
 import { uuidSchema } from './memory.js';
 
+/** GET /api/search media-type filter options (LM-256). */
+export const SEARCH_MEDIA_TYPES = ['image', 'video', 'audio', 'none'];
+
+export const SEARCH_MEDIA_TYPE_OPTIONS = [
+  { value: '', label: 'All media' },
+  { value: 'image', label: 'Photos & images' },
+  { value: 'video', label: 'Videos' },
+  { value: 'audio', label: 'Audio' },
+  { value: 'none', label: 'No media' },
+];
+
 /** GET /api/search sort options (LM-258/259). */
 export const SEARCH_SORTS = ['relevance', 'newest', 'oldest', 'title'];
 
@@ -47,6 +58,7 @@ export const searchQuerySchema = z
     tagIds: tagIdList,
     dateFrom: isoDay.optional(),
     dateTo: isoDay.optional(),
+    mediaType: z.enum(SEARCH_MEDIA_TYPES).optional(),
     sort: z.enum(SEARCH_SORTS).default('relevance'),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(50).default(10),

@@ -75,6 +75,22 @@ test('buildSearchParams rejects invalid uuid filters', () => {
   assert.ok(badTag.errors.tagIds);
 });
 
+test('buildSearchParams carries a valid mediaType and rejects unknown ones', () => {
+  assert.deepEqual(buildSearchParams({ mediaType: 'image' }), {
+    status: 'valid',
+    params: { sort: 'relevance', page: 1, limit: 10, mediaType: 'image' },
+  });
+
+  assert.deepEqual(buildSearchParams({ mediaType: '' }), {
+    status: 'valid',
+    params: { sort: 'relevance', page: 1, limit: 10 },
+  });
+
+  const invalid = buildSearchParams({ mediaType: 'pdf' });
+  assert.equal(invalid.status, 'invalid');
+  assert.ok(invalid.errors.mediaType);
+});
+
 test('buildSearchParams rejects overlong queries and invalid sorts', () => {
   const longQuery = buildSearchParams({ q: 'x'.repeat(2001) });
   assert.equal(longQuery.status, 'invalid');

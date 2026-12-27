@@ -1,4 +1,4 @@
-import { SEARCH_SORT_OPTIONS } from '@life-memory/shared';
+import { SEARCH_MEDIA_TYPE_OPTIONS, SEARCH_SORT_OPTIONS } from '@life-memory/shared';
 import { CalendarDays, Heart, MapPin, Search, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Alert } from '../components/ui/Alert.jsx';
@@ -17,6 +17,7 @@ const INITIAL_FILTERS = {
   tagIds: [],
   dateFrom: '',
   dateTo: '',
+  mediaType: '',
   sort: 'relevance',
   page: 1,
   limit: PAGE_SIZE,
@@ -141,6 +142,7 @@ export function ExplorePage() {
       tagIds: [],
       dateFrom: '',
       dateTo: '',
+      mediaType: '',
       sort: 'relevance',
       page: 1,
     }));
@@ -175,7 +177,7 @@ export function ExplorePage() {
           Search your memories
         </h1>
         <p className="mt-2 text-slate-500 dark:text-slate-400">
-          Find moments by keyword, category, tag or date — only from your own memories.
+          Find moments by keyword, category, tag, date or media type — only from your own memories.
         </p>
       </header>
 
@@ -278,6 +280,25 @@ export function ExplorePage() {
                 className={selectClass}
               />
               <FieldError message={fieldErrors.dateTo} />
+            </div>
+
+            <div>
+              <label htmlFor="search-media-type" className={labelClass}>
+                Media type
+              </label>
+              <select
+                id="search-media-type"
+                value={filters.mediaType}
+                onChange={(event) => updateFilters({ mediaType: event.target.value })}
+                className={selectClass}
+              >
+                {SEARCH_MEDIA_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <FieldError message={fieldErrors.mediaType} />
             </div>
           </div>
 

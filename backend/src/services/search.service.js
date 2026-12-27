@@ -7,7 +7,7 @@ import { getAiProvider } from './ai-provider.service.js';
 import { createPgvectorRetriever, scoreLexical } from './memory-retrieval.service.js';
 
 /**
- * Memory search for the Explore screen (LM-258).
+ * Memory search for the Explore screen (LM-256, LM-258).
  *
  * Always owner-scoped: candidates come from db.listMemoriesByUser() re-filtered
  * by userId, and semantic candidates are intersected with that same set. Only
@@ -15,6 +15,11 @@ import { createPgvectorRetriever, scoreLexical } from './memory-retrieval.servic
  */
 
 const MAX_SEMANTIC_CANDIDATES = 50;
+const MEDIA_MIME_PREFIX = Object.freeze({
+  image: 'image/',
+  video: 'video/',
+  audio: 'audio/',
+});
 
 function roundScore(score) {
   return Math.round(score * 100) / 100;
@@ -22,6 +27,20 @@ function roundScore(score) {
 
 function memoryDay(memory) {
   return typeof memory?.date === 'string' && memory.date ? memory.date.slice(0, 10) : null;
+}
+
+/** Match a memory's saved media rows by broad MIME group, or text-only memories. */
+function matchesMediaType(files, mediaType) {
+  const media = Array.isArray(files) ? files : [];
+  if (mediaType === 'none') return media.length === 0;
+  const prefix = MEDIA_MIME_PREFIX[mediaType];
+  if (!prefix) return true;
+  return media.some((file) =>
+    String(file?.mimeType ?? '')
+      .trim()
+      .toLowerCase()
+      .startsWith(prefix),
+  );
 }
 
 async function ownedLabelText(user, memories) {
@@ -133,6 +152,20 @@ export async function searchMemories(user, options = {}) {
       if (options.dateTo && day > options.dateTo) return false;
       return true;
     });
+  }
+
+  if (options.mediaType) {
+    const mediaByMemory = new Map(
+      await Promise.all(
+        memories.map(async (memory) => [
+          memory.id,
+          await db.listMediaByMemory(memory.id, user.id),
+        ]),
+      ),
+    );
+    memories = memories.filter((memory) =>
+      matchesMediaType(mediaByMemory.get(memory.id), options.mediaType),
+    );
   }
 
   let hits;

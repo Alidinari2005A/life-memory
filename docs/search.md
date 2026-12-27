@@ -16,6 +16,8 @@ fallback). LM-259 adds the `/explore` screen that drives it with filters, sortin
   memory must carry all of them; a foreign tag yields an empty result set.
 - `dateFrom` / `dateTo` — inclusive `YYYY-MM-DD` on the memory's UTC day (`date.slice(0, 10)`).
   Undated memories are excluded whenever a date filter is set. `dateTo` cannot precede `dateFrom`.
+- `mediaType` — optional `image`, `video`, `audio` (matches attached media MIME group) or `none`
+  (memories with no media). Memories without media metadata are treated as text-only.
 - `sort` — `relevance` (default), `newest`, `oldest`, `title`. Relevance with an empty query falls
   back to newest. Ties break deterministically by memory id.
 - `page` (min 1, default 1) and `limit` (1..50, default 10).
@@ -64,5 +66,9 @@ embedded. See [ai-privacy.md](./ai-privacy.md).
 `frontend/src/lib/search.js` exposes `buildSearchParams(pageState)`, which validates page state with
 the shared `searchQuerySchema` and returns `{ status: 'valid', params }` or
 `{ status: 'invalid', errors }`. `frontend/src/pages/ExplorePage.jsx` uses it to call
-`GET /api/search` and renders category/tag/date filters, sort options, match badges, a semantic
-match label, an empty state and Previous/Next pagination.
+`GET /api/search` and renders category/tag/date/media-type filters, sort options, match badges, a
+semantic match label, an empty state and Previous/Next pagination.
+
+Media-type filtering reads the owner's saved media rows (LM-245) through `listMediaByMemory`:
+`image`, `video` and `audio` match when at least one attached file has that MIME group, and `none`
+matches memories with no attached media. The date, category and tag filters shipped with LM-259.
