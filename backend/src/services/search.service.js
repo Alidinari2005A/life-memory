@@ -4,6 +4,7 @@ import { getPrisma } from '../db/prisma.js';
 import { db } from '../db/store.js';
 import { HttpError } from '../lib/http-error.js';
 import { getAiProvider } from './ai-provider.service.js';
+import { scoreKeyword } from './keyword-search.service.js';
 import { createPgvectorRetriever, scoreLexical } from './memory-retrieval.service.js';
 
 /**
@@ -138,6 +139,15 @@ export async function searchMemories(user, options = {}) {
   let hits;
   if (!q) {
     hits = memories.map((memory) => ({ memory, score: null, source: null }));
+  } else if (mode === 'keyword') {
+    // LM-255: literal title/description matching, never via labels or metadata.
+    hits = memories
+      .map((memory) => ({
+        memory,
+        score: scoreKeyword(q, memory),
+        source: 'keyword',
+      }))
+      .filter((hit) => hit.score > 0);
   } else if (mode === 'semantic') {
     const prisma = options.retriever ? null : getPrisma();
     const retriever = options.retriever ?? (prisma ? createPgvectorRetriever(prisma) : null);

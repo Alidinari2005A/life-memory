@@ -12,6 +12,9 @@ export const SEARCH_SORT_OPTIONS = [
   { value: 'title', label: 'Title' },
 ];
 
+/** GET /api/search modes (LM-255 keyword, LM-258 lexical/semantic). */
+export const SEARCH_MODES = ['keyword', 'lexical', 'semantic'];
+
 const isoDay = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must use YYYY-MM-DD');
@@ -42,7 +45,7 @@ export const searchQuerySchema = z
     })
       .optional()
       .default(''),
-    mode: z.enum(['lexical', 'semantic']).optional(),
+    mode: z.enum(SEARCH_MODES).optional(),
     categoryId: uuidSchema.optional(),
     tagIds: tagIdList,
     dateFrom: isoDay.optional(),

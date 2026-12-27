@@ -1,7 +1,8 @@
-# Search (LM-258, LM-259)
+# Search (LM-255, LM-258, LM-259)
 
-LM-258 adds the backend `/api/search` endpoint (pgvector semantic search plus deterministic lexical
-fallback). LM-259 adds the `/explore` screen that drives it with filters, sorting and pagination.
+LM-255 adds title/description keyword search (`mode=keyword`). LM-258 adds the backend
+`/api/search` endpoint (pgvector semantic search plus deterministic lexical fallback). LM-259 adds
+the `/explore` screen that drives it with filters, sorting and pagination.
 
 ## Contract
 
@@ -10,7 +11,7 @@ fallback). LM-259 adds the `/explore` screen that drives it with filters, sortin
 
 - `q` — trimmed string, max 2000 chars, default `''`. Empty query browses memories with no ranking
   (`score: null`, `source: null`).
-- `mode` — optional `lexical` or `semantic`; defaults to `AI_RETRIEVAL_MODE`.
+- `mode` — optional `keyword`, `lexical` or `semantic`; defaults to `AI_RETRIEVAL_MODE`.
 - `categoryId` — owned category UUID. A missing or foreign category yields an empty result set.
 - `tagIds` — comma-separated UUID string (max 20, de-duplicated). Every tag must be owned and the
   memory must carry all of them; a foreign tag yields an empty result set.
@@ -45,6 +46,10 @@ Response:
 
 ## Modes
 
+- **keyword** (LM-255) — `scoreKeyword` from `keyword-search.service.js` requires every query term
+  to appear as a case- and accent-insensitive substring in the memory's `title` or `description`.
+  Date, location, category and tag names never make a memory match; title hits rank above
+  description hits. `source` is `'keyword'`.
 - **lexical** — reuses `scoreLexical` from `memory-retrieval.service.js`, adding the owner's
   category/tag names to the searchable text. Hits below `AI_RETRIEVAL_MIN_SIMILARITY` are dropped;
   `source` is `'lexical'`.
