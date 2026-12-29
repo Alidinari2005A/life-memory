@@ -27,7 +27,7 @@ process.env.DATABASE_URL = '';
 const MEMORY_COUNT = 5000;
 const MEDIA_COUNT = 500;
 const MEDIA_BYTES = 4096;
-const SAMPLES = 5;
+const SAMPLES = 20;
 
 const { signAccessToken } = await import('../src/lib/tokens.js');
 const { default: app } = await import('../src/app.js');

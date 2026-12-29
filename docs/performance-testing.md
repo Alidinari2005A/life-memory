@@ -12,7 +12,7 @@ npm run bench -w @life-memory/backend
 
 `backend/scripts/performance-benchmark.mjs` seeds a temporary store with **5,000 memories**,
 **5 categories**, **10 tags** and **500 media files** (4 KiB each, ~2 MiB on disk), boots the real
-Express app on an ephemeral port and measures 5 authenticated HTTP requests per endpoint after one
+Express app on an ephemeral port and measures 20 authenticated HTTP requests per endpoint after one
 warm-up. It fails if any p95 exceeds 1500 ms.
 
 Measured on this machine (Node 24, Windows, 2026-12-29):
@@ -60,9 +60,10 @@ The script runs `EXPLAIN (ANALYZE, BUFFERS)` on:
 4. An index inventory for `memories`, `memory_embeddings`, `media_files` and `memory_tag`.
 
 **Local limitation:** `backend/.env` points `DATABASE_URL` at `localhost:5432`, and no PostgreSQL
-server is running on this machine, so live pgvector index timings could not be recorded here. The
-schema defines `memory_embeddings_embedding_hnsw_idx` (HNSW/cosine) and `memories_user_id_date_idx`;
-run the SQL script against the deployed database to capture actual plan nodes and execution times.
+server was running on the author's machine when these timings were recorded, so live pgvector index
+timings could not be recorded there. The schema defines `memory_embeddings_embedding_hnsw_idx`
+(HNSW/cosine) and `memories_user_id_memory_date_idx`; run the SQL script against the deployed
+database to capture actual plan nodes and execution times.
 If the semantic query falls back to a sequential scan, confirm the HNSW index still exists after
 migrations and that `ORDER BY e.embedding <=> <vector>` uses the same distance operator the index
 was built with.

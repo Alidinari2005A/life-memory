@@ -6,7 +6,7 @@
 --
 -- Expected plans:
 --   * memory_embeddings_embedding_hnsw_idx for the cosine similarity query
---   * memories_user_id_date_idx for the timeline query
+--   * memories_user_id_memory_date_idx for the timeline query
 --   * media_files_memory_id_idx for the media join
 
 \if :{?user_id}
@@ -37,11 +37,11 @@ LIMIT 50;
 
 \echo '\n--- 2. Timeline pagination (user_id + memory_date composite index) ---'
 EXPLAIN (ANALYZE, BUFFERS)
-SELECT m.id, m.title, m.date, m.category_id
+SELECT m.id, m.title, m.memory_date, m.category_id
 FROM memories AS m
 WHERE m.user_id = COALESCE(NULLIF(:'user_id', '')::uuid, (SELECT id FROM users ORDER BY created_at LIMIT 1))
-  AND m.date IS NOT NULL
-ORDER BY m.date DESC, m.created_at DESC
+  AND m.memory_date IS NOT NULL
+ORDER BY m.memory_date DESC, m.created_at DESC
 LIMIT 20 OFFSET 0;
 
 \echo '\n--- 3. Media type join (media_files_memory_id_idx) ---'
