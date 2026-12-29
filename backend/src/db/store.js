@@ -420,6 +420,15 @@ export const db = {
     );
   },
 
+  /** Owner-scoped media read used by batch filters to avoid one read per memory (LM-283). */
+  listMediaByUser(userId) {
+    return read((state) =>
+      state.mediaFiles
+        .filter((file) => file.userId === userId)
+        .map((file) => ({ ...file })),
+    );
+  },
+
   findMediaFileForUser(id, memoryId, userId) {
     return read((state) => {
       const file = state.mediaFiles.find(

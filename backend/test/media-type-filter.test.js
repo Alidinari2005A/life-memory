@@ -138,6 +138,20 @@ test('mediaType filters memories by attached MIME group and finds text-only memo
   assert.equal(noneWithCategory.total, 0);
 });
 
+test('listMediaByUser returns only the owner media rows in one read', async () => {
+  const alice = await makeUser('media-list-alice');
+  const bob = await makeUser('media-list-bob');
+  const photo = await addMemory(alice);
+  await attachMedia(alice, photo, 'image/png');
+  const foreign = await addMemory(bob);
+  await attachMedia(bob, foreign, 'image/jpeg');
+
+  const aliceMedia = await db.listMediaByUser(alice.id);
+  assert.equal(aliceMedia.length, 1);
+  assert.equal(aliceMedia[0].memoryId, photo.id);
+  assert.equal(aliceMedia[0].userId, alice.id);
+});
+
 test('searchQuerySchema validates mediaType and HTTP filters results', async () => {
   assert.equal(searchQuerySchema.parse({ mediaType: 'image' }).mediaType, 'image');
   assert.equal(searchQuerySchema.safeParse({ mediaType: 'pdf' }).success, false);

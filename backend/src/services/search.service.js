@@ -156,14 +156,14 @@ export async function searchMemories(user, options = {}) {
   }
 
   if (options.mediaType) {
-    const mediaByMemory = new Map(
-      await Promise.all(
-        memories.map(async (memory) => [
-          memory.id,
-          await db.listMediaByMemory(memory.id, user.id),
-        ]),
-      ),
-    );
+    // One owner-scoped read + grouping instead of one store read per memory (LM-283).
+    const mediaByMemory = new Map();
+    for (const file of await db.listMediaByUser(user.id)) {
+      if (!file || file.userId !== user.id) continue;
+      const list = mediaByMemory.get(file.memoryId) ?? [];
+      list.push(file);
+      mediaByMemory.set(file.memoryId, list);
+    }
     memories = memories.filter((memory) =>
       matchesMediaType(mediaByMemory.get(memory.id), options.mediaType),
     );
