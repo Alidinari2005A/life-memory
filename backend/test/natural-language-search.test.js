@@ -184,6 +184,42 @@ test('searchQuerySchema accepts natural mode and HTTP returns parsed intent', as
   assert.ok(body.intent.keywords.includes('coffee'));
 });
 
+test('natural mode applies parsed tag filters over HTTP and explicit tagIds still override', async () => {
+  const alice = await makeUser('natural-http-tags');
+  const family = await addTag(alice, 'Family');
+  const work = await addTag(alice, 'Work');
+  const familyBeach = await addMemory(alice, {
+    title: 'Beach picnic',
+    description: 'With the family',
+    tagIds: [family.id],
+  });
+  const workBeach = await addMemory(alice, {
+    title: 'Beach conference',
+    description: 'Work offsite',
+    tagIds: [work.id],
+  });
+  const headers = { Authorization: `Bearer ${signAccessToken(alice)}` };
+
+  const response = await fetch(
+    `${base}/search?mode=natural&q=${encodeURIComponent('Show my beach memories with Family')}`,
+    { headers },
+  );
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.total, 1);
+  assert.deepEqual(body.results.map((hit) => hit.id), [familyBeach.id]);
+  assert.ok(body.intent.tags.some((tag) => tag.id === family.id));
+
+  const overridden = await fetch(
+    `${base}/search?mode=natural&q=${encodeURIComponent('Show my beach memories with Family')}&tagIds=${work.id}`,
+    { headers },
+  );
+  assert.equal(overridden.status, 200);
+  const overriddenBody = await overridden.json();
+  assert.equal(overriddenBody.total, 1);
+  assert.deepEqual(overriddenBody.results.map((hit) => hit.id), [workBeach.id]);
+});
+
 test.after(async () => {
   await new Promise((resolve) => server.close(resolve));
   await rm(dir, { recursive: true, force: true });

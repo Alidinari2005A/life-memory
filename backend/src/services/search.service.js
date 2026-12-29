@@ -127,7 +127,8 @@ export async function searchMemories(user, options = {}) {
   const intent =
     mode === 'natural' && q ? await parseQuestionIntent(user, q, { now: options.now }) : null;
   const effectiveCategoryId = options.categoryId ?? intent?.filters.categoryId ?? null;
-  const effectiveTagIds = options.tagIds ?? intent?.filters.tagIds ?? [];
+  const explicitTagIds = Array.isArray(options.tagIds) ? options.tagIds : [];
+  const effectiveTagIds = explicitTagIds.length ? explicitTagIds : (intent?.filters.tagIds ?? []);
   const tagFilters = [...new Set(Array.isArray(effectiveTagIds) ? effectiveTagIds : [])];
 
   const empty = { results: [], total: 0, page, limit, query: q, mode, sort };
