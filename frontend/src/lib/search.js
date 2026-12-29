@@ -25,6 +25,7 @@ export function buildSearchParams(input = {}) {
     page: input.page ?? 1,
     limit: input.limit ?? 10,
   };
+  if (input.mode) candidate.mode = input.mode;
   if (input.categoryId) candidate.categoryId = input.categoryId;
   if (tagIds) candidate.tagIds = tagIds;
   if (input.dateFrom) candidate.dateFrom = input.dateFrom;
@@ -42,6 +43,7 @@ export function buildSearchParams(input = {}) {
     limit: parsed.data.limit,
   };
   if (parsed.data.q) params.q = parsed.data.q;
+  if (parsed.data.mode) params.mode = parsed.data.mode;
   if (parsed.data.categoryId) params.categoryId = parsed.data.categoryId;
   if (parsed.data.tagIds.length) params.tagIds = parsed.data.tagIds.join(',');
   if (parsed.data.dateFrom) params.dateFrom = parsed.data.dateFrom;

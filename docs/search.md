@@ -1,6 +1,7 @@
-# Search (LM-255, LM-258, LM-259)
+# Search (LM-255, LM-256, LM-257, LM-258, LM-259)
 
-LM-255 adds title/description keyword search (`mode=keyword`). LM-258 adds the backend
+LM-255 adds title/description keyword search (`mode=keyword`). LM-256 adds date, category, tag and
+media-type filtering. LM-257 adds natural-language search (`mode=natural`). LM-258 adds the backend
 `/api/search` endpoint (pgvector semantic search plus deterministic lexical fallback). LM-259 adds
 the `/explore` screen that drives it with filters, sorting and pagination.
 
@@ -11,7 +12,7 @@ the `/explore` screen that drives it with filters, sorting and pagination.
 
 - `q` — trimmed string, max 2000 chars, default `''`. Empty query browses memories with no ranking
   (`score: null`, `source: null`).
-- `mode` — optional `keyword`, `lexical` or `semantic`; defaults to `AI_RETRIEVAL_MODE`.
+- `mode` — optional `natural`, `keyword`, `lexical` or `semantic`; defaults to `AI_RETRIEVAL_MODE`.
 - `categoryId` — owned category UUID. A missing or foreign category yields an empty result set.
 - `tagIds` — comma-separated UUID string (max 20, de-duplicated). Every tag must be owned and the
   memory must carry all of them; a foreign tag yields an empty result set.
@@ -44,10 +45,18 @@ Response:
 }
 ```
 
-`total` is the number of scored hits before pagination.
+`total` is the number of scored hits before pagination. In `natural` mode the response also carries
+`intent` (`{ question, dates, categories, tags, keywords, filters }`) so clients can show what was
+understood. Extracted labels come only from the signed-in user's own rows.
 
 ## Modes
 
+- **natural** (LM-257) — `parseQuestionIntent` from `query-intent.service.js` extracts owner-scoped
+  dates (explicit and relative, e.g. `July 2024`, `last summer`), category/tag names and remaining
+  keywords from a question. Explicit `categoryId`, `tagIds`, `dateFrom`/`dateTo` query params take
+  precedence over the parsed intent. Extracted dates and labels filter the candidate set; keywords
+  are ranked with `scoreLexical` plus a 0.5 date-match boost, `source` is `'natural'`. Fully
+  deterministic and offline; no provider call.
 - **keyword** (LM-255) — `scoreKeyword` from `keyword-search.service.js` requires every query term
   to appear as a case- and accent-insensitive substring in the memory's `title` or `description`.
   Date, location, category and tag names never make a memory match; title hits rank above
@@ -71,8 +80,9 @@ embedded. See [ai-privacy.md](./ai-privacy.md).
 `frontend/src/lib/search.js` exposes `buildSearchParams(pageState)`, which validates page state with
 the shared `searchQuerySchema` and returns `{ status: 'valid', params }` or
 `{ status: 'invalid', errors }`. `frontend/src/pages/ExplorePage.jsx` uses it to call
-`GET /api/search` and renders category/tag/date/media-type filters, sort options, match badges, a
-semantic match label, an empty state and Previous/Next pagination.
+`GET /api/search` and renders a search-mode selector (natural language by default), category/tag/
+date/media-type filters, sort options, parsed-intent hints, match badges, a semantic match label,
+an empty state and Previous/Next pagination.
 
 Media-type filtering reads the owner's saved media rows (LM-245) through `listMediaByMemory`:
 `image`, `video` and `audio` match when at least one attached file has that MIME group, and `none`

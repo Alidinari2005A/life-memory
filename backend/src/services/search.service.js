@@ -6,9 +6,10 @@ import { HttpError } from '../lib/http-error.js';
 import { getAiProvider } from './ai-provider.service.js';
 import { scoreKeyword } from './keyword-search.service.js';
 import { createPgvectorRetriever, scoreLexical } from './memory-retrieval.service.js';
+import { parseQuestionIntent, scoreDateMatch } from './query-intent.service.js';
 
 /**
- * Memory search for the Explore screen (LM-256, LM-258).
+ * Memory search for the Explore screen (LM-256, LM-257, LM-258).
  *
  * Always owner-scoped: candidates come from db.listMemoriesByUser() re-filtered
  * by userId, and semantic candidates are intersected with that same set. Only
@@ -120,7 +121,14 @@ export async function searchMemories(user, options = {}) {
   const sort = options.sort ?? 'relevance';
   const page = options.page ?? 1;
   const limit = options.limit ?? 10;
-  const tagFilters = [...new Set(Array.isArray(options.tagIds) ? options.tagIds : [])];
+
+  // LM-257: parse owner-scoped dates, category/tag names and keywords from a
+  // natural-language question. The parser never reads another account's labels.
+  const intent =
+    mode === 'natural' && q ? await parseQuestionIntent(user, q, { now: options.now }) : null;
+  const effectiveCategoryId = options.categoryId ?? intent?.filters.categoryId ?? null;
+  const effectiveTagIds = options.tagIds ?? intent?.filters.tagIds ?? [];
+  const tagFilters = [...new Set(Array.isArray(effectiveTagIds) ? effectiveTagIds : [])];
 
   const empty = { results: [], total: 0, page, limit, query: q, mode, sort };
 
@@ -128,10 +136,10 @@ export async function searchMemories(user, options = {}) {
     (memory) => memory && memory.userId === user.id,
   );
 
-  if (options.categoryId) {
-    const category = await db.findCategoryForUser(options.categoryId, user.id);
+  if (effectiveCategoryId) {
+    const category = await db.findCategoryForUser(effectiveCategoryId, user.id);
     if (!category || category.userId !== user.id) return empty;
-    memories = memories.filter((memory) => memory.categoryId === options.categoryId);
+    memories = memories.filter((memory) => memory.categoryId === effectiveCategoryId);
   }
 
   if (tagFilters.length) {
@@ -153,6 +161,8 @@ export async function searchMemories(user, options = {}) {
       if (options.dateTo && day > options.dateTo) return false;
       return true;
     });
+  } else if (intent?.dates?.length) {
+    memories = memories.filter((memory) => scoreDateMatch(memory, intent.dates) > 0);
   }
 
   if (options.mediaType) {
@@ -181,6 +191,20 @@ export async function searchMemories(user, options = {}) {
         source: 'keyword',
       }))
       .filter((hit) => hit.score > 0);
+  } else if (intent) {
+    // Natural-language mode ranks by the extracted keywords plus a date boost;
+    // category/tag/date filters were already applied to the candidate set.
+    const keywords = intent.keywords.join(' ');
+    const labels = await ownedLabelText(user, memories);
+    hits = memories
+      .map((memory) => {
+        const keywordScore = keywords
+          ? scoreLexical(keywords, memory, labels.get(memory.id))
+          : 1;
+        const score = Math.min(1, keywordScore + scoreDateMatch(memory, intent.dates) * 0.5);
+        return { memory, score, source: 'natural' };
+      })
+      .filter((hit) => Number.isFinite(hit.score) && hit.score >= env.AI_RETRIEVAL_MIN_SIMILARITY);
   } else if (mode === 'semantic') {
     const prisma = options.retriever ? null : getPrisma();
     const retriever = options.retriever ?? (prisma ? createPgvectorRetriever(prisma) : null);
@@ -240,7 +264,7 @@ export async function searchMemories(user, options = {}) {
 
   const total = hits.length;
   const start = (page - 1) * limit;
-  return {
+  const response = {
     results: hits.slice(start, start + limit).map(toResult),
     total,
     page,
@@ -249,4 +273,6 @@ export async function searchMemories(user, options = {}) {
     mode,
     sort,
   };
+  if (intent) response.intent = intent;
+  return response;
 }

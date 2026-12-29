@@ -75,6 +75,17 @@ test('buildSearchParams rejects invalid uuid filters', () => {
   assert.ok(badTag.errors.tagIds);
 });
 
+test('buildSearchParams carries a valid search mode and rejects unknown ones', () => {
+  assert.deepEqual(buildSearchParams({ mode: 'natural', q: 'last summer' }), {
+    status: 'valid',
+    params: { mode: 'natural', q: 'last summer', sort: 'relevance', page: 1, limit: 10 },
+  });
+
+  const invalid = buildSearchParams({ mode: 'magic' });
+  assert.equal(invalid.status, 'invalid');
+  assert.ok(invalid.errors.mode);
+});
+
 test('buildSearchParams carries a valid mediaType and rejects unknown ones', () => {
   assert.deepEqual(buildSearchParams({ mediaType: 'image' }), {
     status: 'valid',

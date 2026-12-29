@@ -23,8 +23,15 @@ export const SEARCH_SORT_OPTIONS = [
   { value: 'title', label: 'Title' },
 ];
 
-/** GET /api/search modes (LM-255 keyword, LM-258 lexical/semantic). */
-export const SEARCH_MODES = ['keyword', 'lexical', 'semantic'];
+/** GET /api/search modes (LM-255 keyword, LM-257 natural, LM-258 lexical/semantic). */
+export const SEARCH_MODES = ['keyword', 'lexical', 'semantic', 'natural'];
+
+/** Search modes offered in the Explore UI (semantic requires configured pgvector). */
+export const SEARCH_MODE_OPTIONS = [
+  { value: 'natural', label: 'Natural language' },
+  { value: 'keyword', label: 'Exact keywords' },
+  { value: 'lexical', label: 'Broad relevance' },
+];
 
 const isoDay = z
   .string()

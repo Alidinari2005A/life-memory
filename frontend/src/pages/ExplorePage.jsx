@@ -1,4 +1,8 @@
-import { SEARCH_MEDIA_TYPE_OPTIONS, SEARCH_SORT_OPTIONS } from '@life-memory/shared';
+import {
+  SEARCH_MEDIA_TYPE_OPTIONS,
+  SEARCH_MODE_OPTIONS,
+  SEARCH_SORT_OPTIONS,
+} from '@life-memory/shared';
 import { CalendarDays, Heart, MapPin, Search, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Alert } from '../components/ui/Alert.jsx';
@@ -13,6 +17,7 @@ const dateFormatter = new Intl.DateTimeFormat('en', { dateStyle: 'medium' });
 
 const INITIAL_FILTERS = {
   q: '',
+  mode: 'natural',
   categoryId: '',
   tagIds: [],
   dateFrom: '',
@@ -167,6 +172,16 @@ export function ExplorePage() {
         : `${total} ${total === 1 ? 'memory' : 'memories'} found`;
   }
 
+  const intent = response?.intent;
+  const intentHints = intent
+    ? [
+        ...(intent.dates ?? []).map((range) => range.label),
+        ...(intent.categories ?? []).map((category) => category.name),
+        ...(intent.tags ?? []).map((tag) => tag.name),
+        ...(intent.keywords ?? []),
+      ].filter(Boolean)
+    : [];
+
   return (
     <div className="space-y-5">
       <header>
@@ -177,7 +192,7 @@ export function ExplorePage() {
           Search your memories
         </h1>
         <p className="mt-2 text-slate-500 dark:text-slate-400">
-          Find moments by keyword, category, tag, date or media type — only from your own memories.
+          Ask a question or filter by keyword, category, tag, date or media type — only from your own memories.
         </p>
       </header>
 
@@ -215,6 +230,25 @@ export function ExplorePage() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label htmlFor="search-mode" className={labelClass}>
+                Search mode
+              </label>
+              <select
+                id="search-mode"
+                value={filters.mode}
+                onChange={(event) => updateFilters({ mode: event.target.value })}
+                className={selectClass}
+              >
+                {SEARCH_MODE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <FieldError message={fieldErrors.mode} />
+            </div>
+
             <div>
               <label htmlFor="search-category" className={labelClass}>
                 Category
@@ -346,9 +380,16 @@ export function ExplorePage() {
         </form>
       </Card>
 
-      <p className="text-sm text-slate-500 dark:text-slate-400" aria-live="polite">
-        {summary}
-      </p>
+      <div className="space-y-1">
+        <p className="text-sm text-slate-500 dark:text-slate-400" aria-live="polite">
+          {summary}
+        </p>
+        {intentHints.length > 0 ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Understood: {intentHints.join(' · ')}
+          </p>
+        ) : null}
+      </div>
 
       {loading ? (
         <Card className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
