@@ -17,6 +17,7 @@
     "dev:backend": "npm run dev -w @life-memory/backend",
     "dev:frontend": "npm run dev -w @life-memory/frontend",
     "build": "npm run build -w @life-memory/frontend",
+    "build:verify": "npm run build && npm run verify:build -w @life-memory/frontend",
     "start": "npm run start -w @life-memory/backend"
   },
   "devDependencies": {

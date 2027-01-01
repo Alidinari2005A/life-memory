@@ -7,4 +7,19 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  // LM-286: deterministic production bundle served by Caddy from frontend/dist.
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    sourcemap: false,
+    target: 'es2020',
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-router-dom'],
+          vendor: ['axios', 'lucide-react'],
+        },
+      },
+    },
+  },
 });

@@ -1,0 +1,53 @@
+# LM-286: verify the Vite production build and publish the static bundle artifact.
+name: Frontend production build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/frontend-build.yml'
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/frontend-build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Build Vite production bundle
+        run: npm run build
+        env:
+          # Build-time value baked into frontend/dist; never a secret.
+          VITE_API_URL: https://app.example.com
+
+      - name: Verify build output
+        run: npm run verify:build -w @life-memory/frontend
+        env:
+          VITE_API_URL: https://app.example.com
+
+      - name: Publish static artifact for deployment
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 14
+          if-no-files-found: error

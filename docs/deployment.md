@@ -1,4 +1,4 @@
-# Production Deployment Runbook (LM-285)
+# Production Deployment Runbook (LM-285, LM-286, LM-288)
 
 How to deploy LIFE MEMORY: the Express API (`backend/`), a managed PostgreSQL
 database with pgvector, and the static React build (`frontend/dist`).
@@ -195,3 +195,10 @@ Upload `frontend/dist` to a static host or serve it from the reverse proxy.
   distinct client IPs (confirms `TRUST_PROXY` is right).
 - Server restart still serves previously uploaded media (confirms the persistent
   `MEDIA_STORAGE_DIR`).
+
+## 8. Frontend build pipeline and database backups
+
+- Vite production build, output verification and CI artifact publishing:
+  [docs/frontend-build.md](./frontend-build.md) (LM-286).
+- Recurring PostgreSQL backups, retention and restore drills:
+  [docs/backups.md](./backups.md) (LM-288).
