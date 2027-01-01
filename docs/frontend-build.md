@@ -25,8 +25,10 @@ which checks that:
 
 1. `dist/index.html` exists and references hashed `/assets/*.js` and `/assets/*.css`.
 2. Every emitted file is non-empty and no `.env*`, `node_modules/` or `.map` files leaked.
-3. When `VITE_API_URL` is set, that origin is baked into the JS bundle and the
-   `http://localhost:4000` development fallback is absent.
+3. `VITE_API_URL` (resolved from the environment or `frontend/.env.production` via
+   Vite's `loadEnv`, matching the build) is required — verification fails loudly when
+   unset — and that origin is baked into the JS bundle with the
+   `http://localhost:4000` development fallback absent.
 
 ## CI pipeline
 

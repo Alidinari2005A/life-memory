@@ -36,6 +36,18 @@ test('verifyBuild accepts a hashed production bundle with the baked API URL', as
   }
 });
 
+test('verifyBuild rejects index.html references to missing assets', async () => {
+  const dir = await makeDist({
+    'index.html': '<script type="module" src="/assets/index-abc12345.js"></script><link rel="stylesheet" href="/assets/index-def67890.css">',
+    'assets/index-abc12345.js': 'const api="https://app.example.com";',
+  });
+  try {
+    await assert.rejects(verifyBuild(dir), /missing asset/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('verifyBuild rejects missing index, forbidden files and localhost fallback', async () => {
   const missing = await makeDist({ 'assets/index-abc12345.js': 'console.log(1);' });
   try {
