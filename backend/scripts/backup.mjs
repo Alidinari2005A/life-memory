@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { Writable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -98,9 +100,13 @@ export async function rotateBackups(dir, { days, maxCount, now = new Date() } = 
   return { kept: backups.length - removed.length, removed };
 }
 
-function run(cmd, args, { env, stdio = ['ignore', 'pipe', 'pipe'] } = {}) {
+/** Windows cannot spawn .cmd/.bat directly without a shell (Node EINVAL guard). */
+const needsShell = (cmd) => process.platform === 'win32' && /\.(cmd|bat)$/i.test(cmd);
+
+/** Run pg_restore for archive verification; discard stdout so large TOCs cannot hang. */
+function run(cmd, args, { env } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { env, stdio });
+    const child = spawn(cmd, args, { env, shell: needsShell(cmd), stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
     child.on('error', reject);
@@ -114,63 +120,62 @@ function run(cmd, args, { env, stdio = ['ignore', 'pipe', 'pipe'] } = {}) {
 /** Stream pg_dump stdout through gzip into an atomic temporary file. */
 async function dumpToArchive({ dbname, password, target, pgDump, pgRestore }) {
   const tmp = `${target}.tmp`;
+  const verifyTmp = `${target}.verify`;
   const args = buildPgDumpArgs(dbname, pgDump);
   await mkdir(dirname(target), { recursive: true });
 
-  await new Promise((resolve, reject) => {
+  try {
     const child = spawn(args[0], args.slice(1), {
       env: { ...process.env, ...(password !== undefined ? { PGPASSWORD: password } : {}) },
+      shell: needsShell(args[0]),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const gzip = createGzip();
-    const out = createWriteStream(tmp, { mode: 0o600 });
     let stderr = '';
     child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
-    child.stdout.pipe(gzip).pipe(out);
-    out.on('error', reject);
-    gzip.on('error', reject);
-    child.on('error', reject);
-    child.on('close', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`pg_dump exited with code ${code}: ${stderr.trim().slice(0, 800)}`));
+    const childDone = new Promise((resolve, reject) => {
+      child.on('error', reject);
+      child.on('close', (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`pg_dump exited with code ${code}: ${stderr.trim().slice(0, 800)}`));
+      });
     });
-  });
+    // Await both the process and the full pipeline flush before verifying tmp.
+    await Promise.all([
+      childDone,
+      pipeline(child.stdout, createGzip(), createWriteStream(tmp, { mode: 0o600 })),
+    ]);
 
-  // Verify the gzip container before publishing the backup (streaming, no RAM spike).
-  const uncompressedBytes = await new Promise((resolve, reject) => {
-    let bytes = 0;
-    const input = createReadStream(tmp);
-    const gunzip = createGunzip();
-    gunzip.on('data', (chunk) => { bytes += chunk.length; });
-    gunzip.on('error', reject);
-    gunzip.on('end', () => resolve(bytes));
-    input.on('error', reject);
-    input.pipe(gunzip);
-  });
-  if (uncompressedBytes < 32) {
-    await rm(tmp, { force: true });
-    throw new Error('Backup archive is empty or truncated');
-  }
-  if (pgRestore) {
-    const verifyTmp = `${target}.verify`;
-    const gunzip = createGunzip();
-    gunzip.pipe(createWriteStream(verifyTmp, { mode: 0o600 }));
-    await new Promise((resolve, reject) => {
-      const input = createReadStream(tmp);
-      input.on('error', reject);
-      gunzip.on('error', reject);
-      gunzip.on('finish', resolve);
-      input.pipe(gunzip);
+    // Verify the gzip container before publishing the backup (streaming, no RAM spike).
+    let uncompressedBytes = 0;
+    const counter = new Writable({
+      write(chunk, _encoding, callback) {
+        uncompressedBytes += chunk.length;
+        callback();
+      },
     });
-    try {
-      await run(pgRestore, ['--list', verifyTmp]);
-    } finally {
-      await rm(verifyTmp, { force: true });
+    await pipeline(createReadStream(tmp), createGunzip(), counter);
+    if (uncompressedBytes < 32) {
+      throw new Error('Backup archive is empty or truncated');
     }
+    if (pgRestore) {
+      await pipeline(
+        createReadStream(tmp),
+        createGunzip(),
+        createWriteStream(verifyTmp, { mode: 0o600 }),
+      );
+      try {
+        await run(pgRestore, ['--list', verifyTmp]);
+      } finally {
+        await rm(verifyTmp, { force: true });
+      }
+    }
+    await rename(tmp, target);
+    const info = await stat(target);
+    return { path: target, bytes: info.size };
+  } catch (error) {
+    await Promise.all([rm(tmp, { force: true }), rm(verifyTmp, { force: true })]);
+    throw error;
   }
-  await rename(tmp, target);
-  const info = await stat(target);
-  return { path: target, bytes: info.size };
 }
 
 export async function runBackup({ env = process.env, now = new Date(), dryRun = false } = {}) {

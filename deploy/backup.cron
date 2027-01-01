@@ -1,5 +1,6 @@
 # LIFE MEMORY recurring PostgreSQL backup (LM-288).
-# Daily at 02:15 UTC/system time, with logs appended to BACKUP_DIR/backup-cron.log.
-# Configure DATABASE_URL and BACKUP_DIR in the service environment (never in cron -e comments
-# with secrets); for example via an EnvironmentFile or a wrapper script with 0600 permissions.
-15 2 * * * cd /srv/life-memory/backend && /usr/bin/node scripts/backup.mjs >> /srv/life-memory/backend/backups/backup-cron.log 2>&1
+# Daily at 02:15 local time. Uses the production env file and ensures BACKUP_DIR
+# exists before appending cron logs. Prefer deploy/life-memory-backup.timer on
+# systemd hosts (it manages EnvironmentFile and logging via journald).
+# File permissions: 0600 (contains no secrets, but protects backup metadata).
+15 2 * * * mkdir -p /srv/life-memory/backups && set -a && . /srv/life-memory/backend/.env.production && set +a && cd /srv/life-memory/backend && /usr/bin/node scripts/backup.mjs >> /srv/life-memory/backups/backup-cron.log 2>&1

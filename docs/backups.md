@@ -50,12 +50,16 @@ version (18.x), or point `PG_DUMP` / `PG_RESTORE` at their absolute paths.
 ## Restore procedure
 
 1. Stop the API so no writes occur during the restore.
-2. Restore into a fresh database (never overwrite a live DB blindly):
+2. Restore into a fresh database (never overwrite a live DB blindly). Prisma-style
+   `DATABASE_URL` values often include `?schema=public`, which `pg_restore` rejects
+   (`invalid URI query parameter: "schema"`), so strip that parameter first while
+   keeping TLS options such as `sslmode`:
 
    ```bash
+   CLEAN_URL=$(node -e "const u=new URL(process.env.DATABASE_URL);u.searchParams.delete('schema');process.stdout.write(u.toString())")
    gunzip -c /srv/life-memory/backups/life-memory-20270101T021500Z.dump.gz \
      | pg_restore --clean --if-exists --no-owner --no-privileges \
-       --dbname="$DATABASE_URL"
+       --dbname="$CLEAN_URL"
    ```
 
 3. Restore `MEDIA_STORAGE_DIR` from the volume backup to the same path.
