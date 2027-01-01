@@ -11,6 +11,7 @@
     "test": "node --test",
     "db:seed:categories": "node scripts/seed-default-categories.js",
     "bench": "node scripts/performance-benchmark.mjs",
+    "backup": "node scripts/backup.mjs",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

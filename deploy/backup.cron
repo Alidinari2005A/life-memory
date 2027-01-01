@@ -1,0 +1,5 @@
+# LIFE MEMORY recurring PostgreSQL backup (LM-288).
+# Daily at 02:15 UTC/system time, with logs appended to BACKUP_DIR/backup-cron.log.
+# Configure DATABASE_URL and BACKUP_DIR in the service environment (never in cron -e comments
+# with secrets); for example via an EnvironmentFile or a wrapper script with 0600 permissions.
+15 2 * * * cd /srv/life-memory/backend && /usr/bin/node scripts/backup.mjs >> /srv/life-memory/backend/backups/backup-cron.log 2>&1
